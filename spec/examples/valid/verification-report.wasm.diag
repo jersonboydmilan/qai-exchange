@@ -1,0 +1,16 @@
+/ QAI spec example. Synthetic values only. Draft v0.1 (Phase 1). /
+{1: 1, 2: [-16, h'808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f'],
+  3: 1795911000,
+  4: [-16, h'606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f'],
+  5: [
+    {1: "INTEGRITY", 2: "established", 3: ["TA-1", "TA-2", "REVOCATION-FRESHNESS"]},
+    {1: "AUTHORIZED", 2: "established", 3: ["TA-2", "TA-3"]},
+    {1: "CLAIMED-EXECUTION", 2: "established", 3: ["EXECUTOR-KEY-UNCOMPROMISED"]},
+    {1: "ATTESTED-ENVIRONMENT", 2: "not-applicable", 3: [], 4: "not required; none in bundle"},
+    {1: "REPRODUCED", 2: "not-established", 3: [], 4: "1 of 2 required statements present", 5: ["REPRODUCED", 2, 2]},
+    {1: "OUTPUT-CHECKED", 2: "not-applicable", 3: []},
+    {1: "STATISTICALLY-CONSISTENT", 2: "not-applicable", 3: []},
+    {1: "PROVEN", 2: "not-applicable", 3: []}
+  ],
+  6: false,
+  8: 1795906800}

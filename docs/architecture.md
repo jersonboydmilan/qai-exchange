@@ -186,11 +186,13 @@ executor-offer = {
 | **Capability Grant** | Grantor (resource owner or its delegate) | Attenuable authority: *who* may request *which operations* on *which executor types*, with caveats (limits, validity, allowed workload digests or types). Delegation chains only attenuate |
 | **Verifiable Execution Agreement (VEA)** | Requester (offer), then executor (acceptance): COSE_Sign with two signatures over identical payload bytes | Binds parties, workload, grants, constraints, conditions, validity, required evidence |
 | **Execution Statement** | Executor | What the executor asserts happened: outcome, output digests, environment, measured usage, optional attestation |
-| **Reproduction Statement** | Independent executor | Re-execution result for the same agreement-hash under a linked sub-agreement |
+| **Reproduction Statement** | Independent executor | Re-execution result for the same workload under a linked sub-agreement. Since Phase 1 this is an Execution Statement whose VEA sets key 16 (`reproduces`), not a separate type |
 | **Evidence Bundle** | Unsigned container (its contents are signed) | Everything a verifier needs. Self-describing |
 | **Verification Report** | Verifier (optionally signed) | Established and not-established claims, with assumptions |
 
 ### 7.2 VEA structure (sketch; normative form in RFC 0005)
+
+> **Superseded by the Phase 1 schemas** in [`spec/cddl/`](../spec/cddl/). The sketch below is kept for history. The differences, including those found by the [H1 desk-check](../research/experiments/0001-h1-desk-check.md), are listed in the [spec README](../spec/README.md#changes-from-the-architecture-sketch).
 
 ```cddl
 vea = {
@@ -470,7 +472,7 @@ These values are design placeholders, **not** measured or tuned.
 ### 10.8 Compatibility rules
 
 - Minor versions are additive (new optional keys, new message types). Major versions may break.
-- Receivers ignore unknown non-critical keys.
+- Receivers ignore unknown non-critical keys **in the transport envelope only**. Signed evidence objects are closed per schema version ([ADR-0017](adr/0017-closed-signed-objects.md), Proposed; the original rule was ambiguous for signed objects, see the [CDDL review](../research/reviews/0001-cddl-review.md) C2).
 - Message-type and error-code registries live in `spec/registries/`.
 - Every wire change ships with test vectors.
 

@@ -1,0 +1,10 @@
+/ QAI spec example. Synthetic values only. Draft v0.1 (Phase 1). /
+{1: 1, 2: h'0102030405060708090a0b0c0d0e0f10',
+  3: "qai://lab-b.example/issuer/root",
+  4: "qai://lab-a.example/node/node-a",
+  5: ["qai://lab-b.example/node/node-b"],
+  6: ["execute"],
+  7: ["wasm/deterministic-v1", "ai/onnx-cpu-v1"],
+  8: [1795910400, 1798502400],
+  9: {1: {1: 60000, 2: 120000, 3: 268435456, "wasm.fuel": 5000000000}},
+  11: 1}

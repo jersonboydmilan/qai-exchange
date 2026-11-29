@@ -1,0 +1,79 @@
+; spec/cddl/identity.cddl
+; Node identity objects (RFC 0002). Draft v0.1 (Phase 1).
+
+; COSE_Key (RFC 9052 §7) restricted to the key types QAI suites use.
+cose-key = okp-ed25519-key / other-cose-key
+
+okp-ed25519-key = {
+  1 => 1,                 ; kty: OKP
+  ? 2 => kid16,           ; kid, derived per RFC 0002 §5.2
+  ? 3 => -8,              ; alg: EdDSA
+  -1 => 6,                ; crv: Ed25519
+  -2 => bstr .size 32,    ; x: public key
+}
+
+; Placeholder for QAI-S2 keys (ML-DSA). COSE identifiers are provisional
+; until draft-ietf-cose-dilithium is published.
+other-cose-key = {
+  1 => int,               ; kty
+  ? 2 => kid16,
+  * int => any,
+}
+
+; Identity credential: a CWT claims set (RFC 8392), carried as COSE_Sign1
+; payload signed by the trust-domain issuer.
+identity-credential = {
+  1 => issuer-id,         ; iss: issuer entity (kind "issuer")
+  2 => entity-id,         ; sub: the entity this credential identifies
+  4 => qai-time,          ; exp
+  5 => qai-time,          ; nbf
+  6 => qai-time,          ; iat
+  7 => id16,              ; cti: credential id (revocation handle)
+  8 => { 1 => cose-key }, ; cnf (RFC 8747): confirmation key
+  ? -65537 => [+ role],   ; QAI private claim: roles (policy inputs only)
+  ? -65538 => digest,     ; QAI private claim: attestation reference
+}
+
+role = tstr
+
+; Trust anchors a verifier or node is configured with (Alpha: a file).
+trust-anchor-set = {
+  1 => schema-version,
+  2 => qai-time,          ; generated-at
+  3 => [+ trust-anchor],
+}
+
+trust-anchor = {
+  1 => tstr,              ; trust-domain name (the <trust-domain> in entity IDs)
+  2 => issuer-id,         ; issuer entity
+  3 => cose-key,          ; issuer public key
+  4 => validity,
+}
+
+; Signed by the OLD key. The new key also receives a new credential.
+key-rotation = {
+  1 => schema-version,
+  2 => entity-id,         ; subject
+  3 => kid16,             ; old kid (the signer)
+  4 => cose-key,          ; new key
+  5 => qai-time,          ; effective-from
+  6 => qai-time,          ; old key accepted until (end of overlap window)
+}
+
+; Signed by the trust-domain issuer. Pull-distributed.
+revocation-list = {
+  1 => schema-version,
+  2 => issuer-id,         ; issuer
+  3 => uint,              ; sequence, strictly increasing per issuer
+  4 => qai-time,          ; issued-at
+  5 => qai-time,          ; next-update
+  6 => [* revoked-entry],
+}
+
+revoked-entry = {
+  1 => revoked-ref,
+  2 => qai-time,          ; revoked-at: objects signed after this time are rejected
+  ? 3 => tstr,            ; reason code
+}
+
+revoked-ref = ["credential", id16] / ["key", kid16]

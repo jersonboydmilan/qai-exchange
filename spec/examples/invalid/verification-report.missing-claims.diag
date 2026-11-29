@@ -1,0 +1,8 @@
+/ INVALID: only 2 of the 8 claims are reported (INV-6). /
+/ QAI spec example. Synthetic values only. Draft v0.1 (Phase 1). /
+{1: 1, 2: [-16, h'808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f'],
+  3: 1795911000,
+  4: [-16, h'606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f'],
+  5: [{1: "INTEGRITY", 2: "established", 3: ["TA-1"]}, {1: "AUTHORIZED", 2: "established", 3: ["TA-2"]}],
+  6: false,
+  8: 1795906800}

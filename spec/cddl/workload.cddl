@@ -1,0 +1,22 @@
+; spec/cddl/workload.cddl
+; Workload Descriptor. Draft v0.1 (Phase 1). Carried inside the VEA.
+
+workload-descriptor = {
+  1 => schema-version,
+  2 => workload-type,
+  determinism,
+  4 => artifact-ref,           ; primary artifact: Wasm module, ONNX model, OpenQASM source
+  ? 5 => [+ artifact-ref],     ; supporting artifacts
+  6 => tstr,                   ; entrypoint: Wasm export, ONNX graph name, "main"
+  7 => [* artifact-ref],       ; inputs
+  ? 15 => extensions,          ; class-specific parameters, e.g. "qasm.shots"
+}
+
+; Determinism class (architecture §7.6). A seeded-stochastic workload MUST
+; fix its seed in the agreement, so the executor cannot choose a seed that
+; favours a particular outcome (threat model T31).
+determinism = (
+    3 => 0                     ; deterministic
+  // 3 => 1, 8 => seed32       ; seeded-stochastic
+  // 3 => 2                    ; nondeterministic
+)

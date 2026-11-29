@@ -1,0 +1,42 @@
+; spec/cddl/statement.cddl
+; Execution Statement. Draft v0.1 (Phase 1). COSE_Sign1 payload signed by
+; the executor. A Reproduction Statement is an Execution Statement whose
+; agreement carries key 16 (reproduces); there is no separate type.
+;
+; Statement core (B4) = this payload. Attestation evidence is carried beside
+; the statement in the bundle and commits to H(payload bytes).
+
+execution-statement = {
+  1 => schema-version,
+  2 => digest,                 ; agreement-hash (B1)
+  3 => entity-id,              ; executor (signer)
+  4 => outcome,
+  5 => digest,                 ; primary artifact digest as loaded (B2)
+  6 => [* digest],             ; input digests as loaded
+  7 => [* artifact-ref],       ; outputs (empty unless completed)
+  8 => environment,
+  9 => resource-limits,        ; measured usage, same keys as limits
+  10 => [started: qai-time, ended: qai-time],
+  ? 11 => seed32,              ; seed used; MUST equal the agreement's seed
+}
+
+outcome = ["completed"] /
+          ["failed", reason: tstr] /     ; e.g. "interrupted", "trap", "limit-exceeded"
+          ["cancelled"] /
+          ["timed-out"]
+
+environment = {
+  1 => tstr,                   ; runtime, e.g. "wasmtime"
+  2 => tstr,                   ; runtime version
+  3 => tstr,                   ; profile, e.g. "wasm/deterministic-v1"
+  4 => tstr,                   ; host architecture, e.g. "aarch64"
+  ? 5 => backend,              ; REQUIRED when the workload type is quantum (prose rule, INV-7)
+  ? 15 => extensions,
+}
+
+backend = {
+  1 => backend-kind,
+  2 => tstr,                   ; backend name
+  3 => tstr,                   ; backend version
+  ? 4 => uint,                 ; qubits available
+}

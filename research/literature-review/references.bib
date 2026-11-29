@@ -39,13 +39,16 @@
 }
 
 @article{cutler2024cedar,
-  author  = {Cutler, Joseph W. and others},
+  author  = {Cutler, Joseph W. and Disselkoen, Craig and Eline, Aaron and He, Shaobo and Headley, Kyle and Hicks, Michael and Hietala, Kesha and Ioannidis, Eleftherios and Kastner, John and Mamat, Anwar and McAdams, Darin and McCutchen, Matt and Rungta, Neha and Torlak, Emina and Wells, Andrew M.},
   title   = {Cedar: A New Language for Expressive, Fast, Safe, and Analyzable Authorization},
   journal = {Proceedings of the ACM on Programming Languages},
   volume  = {8},
   number  = {OOPSLA1},
   year    = {2024},
-  note    = {Full author list: verify},
+  doi     = {10.1145/3649835},
+  eprint  = {2403.04651},
+  archivePrefix = {arXiv},
+  note    = {Verified 2026-11-29 (author list from the arXiv/DBLP record)},
 }
 
 @techreport{nist2020sp800207,
@@ -156,16 +159,16 @@
 }
 
 @misc{gensyn2025verde,
-  author        = {{Gensyn}},
+  author        = {Arun, Arasu and St. Arnaud, Adam and Titov, Alexey and Wilcox, Brian and Kolobari{\'c}, Viktor and Brinkmann, Marc and Ersoy, Oguzhan and Fielding, Ben and Bonneau, Joseph},
   title         = {Verde: Verification via Refereed Delegation for Machine Learning Programs},
   year          = {2025},
   eprint        = {2502.19405},
   archivePrefix = {arXiv},
-  note          = {Overhead figures are the authors' own evaluation. Individual author list: verify},
+  note          = {Preprint (Gensyn, NYU, a16z crypto research). Overhead figures are the authors' own evaluation. Verified 2026-11-29},
 }
 
 @inproceedings{ong2025toploc,
-  author        = {Ong, Jack Min and others},
+  author        = {Ong, Jack Min and Di Ferrante, Matthew and Pazdera, Aaron and Garner, Ryan and Jaghouar, Sami and Basra, Manveer and Ryabinin, Max and Hagemann, Johannes},
   title         = {{TOPLOC}: A Locality Sensitive Hashing Scheme for Trustless Verifiable Inference},
   booktitle     = {International Conference on Machine Learning (ICML)},
   series        = {PMLR},
@@ -173,15 +176,16 @@
   year          = {2025},
   eprint        = {2501.16007},
   archivePrefix = {arXiv},
-  note          = {Full author list and exact title: verify},
+  note          = {Verified 2026-11-29 against PMLR v267},
 }
 
 @misc{difr2025,
+  author        = {Karvonen, Adam and Reuter, Daniel and Rinberg, Roy and Marks, Luke and Garriga-Alonso, Adri{\`a} and Warr, Keri},
   title         = {{DiFR}: Inference Verification Despite Nondeterminism},
   year          = {2025},
   eprint        = {2511.20621},
   archivePrefix = {arXiv},
-  note          = {Preprint. Authors and exact title: verify},
+  note          = {Listed as an ICML 2026 poster. Verified 2026-11-29},
 }
 
 @inproceedings{anderson2004boinc,
@@ -238,7 +242,7 @@
 @misc{a2a,
   title        = {Agent2Agent ({A2A}) Protocol Specification},
   howpublished = {\url{https://google-a2a.github.io/A2A/specification}},
-  note         = {Linux Foundation project. Signing profile details unconfirmed as of 2026-11-29},
+  note         = {Linux Foundation project. v1.0 stable April 2026; signed Agent Cards use detached JWS over RFC 8785 JSON (secondary sources, 2026-11-29)},
 }
 
 @misc{mcp,
@@ -367,8 +371,10 @@
   author      = {{ETSI}},
   title       = {Quantum Key Distribution ({QKD}); Protocol and data format of {REST}-based key delivery {API}},
   institution = {European Telecommunications Standards Institute},
-  number      = {ETSI GS QKD 014},
-  note        = {Version and year: verify},
+  number      = {ETSI GS QKD 014 V1.1.1},
+  year        = {2019},
+  month       = feb,
+  note        = {Latest published version found on 2026-11-29. An update (v2) is in development at ETSI},
 }
 
 % ---------------------------------------------------------------------------
@@ -518,7 +524,8 @@
   title        = {Architectural Principles for a Quantum Internet},
   howpublished = {RFC 9340 (IRTF, Informational)},
   year         = {2023},
-  note         = {Authors: Kozlowski, Wehner, Van Meter, et al. Full list: verify},
+  author       = {Kozlowski, W. and Wehner, S. and Van Meter, R. and Rijsman, B. and Cacciapuoti, A. S. and Caleffi, M. and Nagayama, S.},
+  note         = {Verified 2026-11-29},
 }
 
 @misc{rfc9396,
@@ -539,6 +546,15 @@
   year         = {2024},
 }
 
+@misc{rfc9679,
+  author       = {Isobe, K. and Tschofenig, H. and Steele, O.},
+  title        = {{CBOR} Object Signing and Encryption ({COSE}) Key Thumbprint},
+  howpublished = {RFC 9679},
+  year         = {2024},
+  month        = dec,
+  note         = {Verified 2026-11-29. Basis for QAI key IDs (RFC 0002)},
+}
+
 @misc{rfc9711,
   title        = {The Entity Attestation Token ({EAT})},
   howpublished = {RFC 9711},
@@ -550,10 +566,13 @@
 % IETF Internet-Drafts (status as seen 2026-11-29; re-check before citing)
 % ---------------------------------------------------------------------------
 
-@misc{ietf-scitt-architecture,
+@misc{rfc9943,
+  author       = {Birkholz, H. and Delignat-Lavaud, A. and Fournet, C. and Deshpande, Y.},
   title        = {An Architecture for Trustworthy and Transparent Digital Supply Chains},
-  howpublished = {Internet-Draft draft-ietf-scitt-architecture},
-  note         = {Sources report publication as RFC 9943 in 2026. RFC number and date: verify},
+  howpublished = {RFC 9943 (Proposed Standard)},
+  year         = {2026},
+  month        = jun,
+  note         = {Formerly draft-ietf-scitt-architecture. Verified 2026-11-29. Receipts use COSE Receipts, RFC 9942},
 }
 
 @misc{ietf-wimse-arch,
@@ -564,9 +583,10 @@
 }
 
 @misc{fossati-seat-early-attestation,
-  title        = {Early attestation in {TLS} 1.3},
-  howpublished = {Internet-Draft draft-fossati-seat-early-attestation},
-  note         = {Individual draft, input to the IETF SEAT working group. Exact title: verify},
+  title        = {Using Attestation in Transport Layer Security ({TLS}) and Datagram Transport Layer Security ({DTLS})},
+  howpublished = {Internet-Draft draft-fossati-seat-early-attestation-06},
+  year         = {2026},
+  note         = {Individual draft for the SEAT WG. Verified 2026-11-29. Contested: draft-usama-seat-early-attestation-is-broken argues its key schedule conflicts with TLS 1.3},
 }
 
 @misc{ietf-cose-dilithium,
@@ -582,9 +602,44 @@
 }
 
 @misc{mcnally-deterministic-cbor,
-  title        = {Deterministic {CBOR} ({dCBOR})},
-  howpublished = {Internet-Draft draft-mcnally-deterministic-cbor-12},
-  note         = {Individual draft. Exact title: verify},
+  author       = {McNally, W. and Allen, C. and Bormann, C.},
+  title        = {{dCBOR}: A Deterministic {CBOR} Application Profile},
+  howpublished = {Internet-Draft draft-mcnally-deterministic-cbor-17},
+  year         = {2026},
+  month        = feb,
+  note         = {Latest revision found on 2026-11-29 (-17, expiring August 2026). Earlier revisions were titled "Gordian dCBOR"},
+}
+
+@misc{ietf-rats-ar4si,
+  title        = {Attestation Results for Secure Interactions},
+  howpublished = {Internet-Draft draft-ietf-rats-ar4si-10},
+  year         = {2026},
+  month        = may,
+  note         = {Defines trustworthiness vectors. Added 2026-11-29 by the VCX novelty review},
+}
+
+@misc{ietf-rats-ear,
+  title        = {{EAT} Attestation Results},
+  howpublished = {Internet-Draft draft-ietf-rats-ear-04},
+  year         = {2026},
+  month        = may,
+  note         = {Carries AR4SI results as an EAT. -04 expired 2026-11-27 unless renewed. Added 2026-11-29},
+}
+
+@misc{slsa-vsa,
+  title        = {{SLSA} Verification Summary Attestation},
+  howpublished = {\url{https://slsa.dev/verification_summary}},
+  note         = {Predicate type https://slsa.dev/verification_summary/v1. Added 2026-11-29 by the VCX novelty review},
+}
+
+@misc{rfc9942,
+  author       = {Steele, O. and Birkholz, H. and Delignat-Lavaud, A. and Fournet, C.},
+  title        = {{CBOR} Object Signing and Encryption ({COSE}) Receipts},
+  howpublished = {RFC 9942 (Proposed Standard)},
+  year         = {2026},
+  month        = jun,
+  doi          = {10.17487/RFC9942},
+  note         = {Receipts used by SCITT (RFC 9943). Verified 2026-11-29},
 }
 
 % ---------------------------------------------------------------------------
@@ -594,7 +649,7 @@
 @misc{rustcrypto-mldsa,
   title        = {{RustCrypto} \texttt{ml-dsa} crate},
   howpublished = {\url{https://docs.rs/crate/ml-dsa/latest}},
-  note         = {Version 0.1.x, pure Rust FIPS 204. Audit status unconfirmed as of 2026-11-29},
+  note         = {Version 0.1.1, pure Rust FIPS 204. README states it has never been independently audited (checked 2026-11-29)},
 }
 
 @misc{rustls-pq,

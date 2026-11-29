@@ -90,6 +90,7 @@ Models live in `research/formal-models/`. A model only verifies what it encodes.
 | X5 | Adversarial AI orchestrator | H7 | Fuzzer, violation report |
 | X6 | Quantum distribution-substitution detection | H9 | Simulation notebooks, power curves |
 | X7 | Coordinator compromise scenarios | H8 | Scenario corpus |
+| X8 | **Composition test:** express MTD bundles using only SCITT Signed Statements, in-toto/SLSA predicates and RATS EAR/AR4SI results; list what cannot be expressed or checked ([novelty review §6](../research/reviews/0002-vcx-novelty-review.md#6-test-that-would-settle-novelty)) | Novelty (all) | Gap list; decides whether VCX is a profile or a contribution |
 
 **Reporting rules:** publish raw data and harnesses. Report negative results. Never extrapolate beyond the measured configuration. Never report a number that was not measured.
 

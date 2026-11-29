@@ -18,6 +18,7 @@ Evidence may need to stay verifiable for years. Ed25519 is mature and fast but n
 3. Optional SLH-DSA (FIPS 205) for long-lived trust-anchor keys.
 4. Suites are identified in-band and negotiated with downgrade protection (signed HELLO lists, minimum-suite policy).
 5. The ML-DSA library (RustCrypto `ml-dsa` or `aws-lc-rs`) is chosen by maintenance and audit status, checked when this ADR is accepted.
+   *Checked 2026-11-29:* RustCrypto `ml-dsa` 0.1.1 states it has never been independently audited. It is therefore acceptable only for experiments until audited.
 
 ## Alternatives considered
 

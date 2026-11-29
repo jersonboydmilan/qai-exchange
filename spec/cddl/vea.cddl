@@ -1,0 +1,28 @@
+; spec/cddl/vea.cddl
+; Verifiable Execution Agreement. Draft v0.1 (Phase 1). COSE_Sign payload
+; carrying two signatures over identical bytes: requester (offer) and
+; executor (acceptance). agreement-hash = SHA-256(payload bytes as received).
+
+vea = {
+  1 => schema-version,
+  2 => id16,                   ; agreement-id (random; executed at most once, B5)
+  3 => entity-id,              ; requester
+  4 => entity-id,              ; executor
+  5 => workload-descriptor,
+  6 => [+ digest],             ; digests of the leaf capability grants relied on (B3)
+  7 => [+ operation],
+  8 => resource-limits,
+  9 => conditions,
+  10 => validity,              ; execution MUST NOT start outside this window
+  11 => [+ claim-req],         ; evidence the requester requires
+  12 => nonce32,               ; also attestation challenge input
+  ? 13 => redundancy,
+  ? 14 => digest,              ; supersedes: agreement-hash of a failed or abandoned predecessor
+  ? 15 => extensions,
+  ? 16 => digest,              ; reproduces: agreement-hash of the primary (sub-agreements only)
+}
+
+redundancy = {
+  1 => uint .ge 2,             ; k: statements with identical output digests
+  2 => uint .ge 1,             ; d: distinct trust domains among them
+}

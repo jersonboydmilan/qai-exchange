@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Run every TLC check for lifecycle.tla: main properties, reachability
+# checks (expected violations) and mutants (expected violations unless
+# marked "not caught" in README.md).
+#
+# Usage: TLA2TOOLS=/path/to/tla2tools.jar research/formal-models/check.sh
+# Needs: java on PATH (or JAVA set), python3.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+jar="${TLA2TOOLS:?set TLA2TOOLS to the path of tla2tools.jar}"
+java="${JAVA:-java}"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+tlc() { "$java" -cp "$jar" tlc2.TLC -workers auto -metadir "$work/meta-$RANDOM" "$@"; }
+verdict() { grep -oE "Invariant [A-Za-z0-9]+ is violated|Temporal properties were violated|No error has been found" "$1" | head -1; }
+
+cd "$here"
+tlc -config lifecycle.cfg lifecycle.tla > "$work/main.log" 2>&1 || true
+echo "main:              $(verdict "$work/main.log")  (expect: No error has been found)"
+grep -E "distinct states found|depth of the complete" "$work/main.log" | sed 's/^/                   /'
+
+for inv in NeverStarted NeverCompleted NeverInterrupted; do
+  sed "s/^INVARIANT .*/INVARIANT $inv/" lifecycle_reach.cfg > "$work/reach.cfg"
+  tlc -config "$work/reach.cfg" lifecycle.tla > "$work/r.log" 2>&1 || true
+  printf "%-18s %s  (expect: violated)\n" "$inv:" "$(verdict "$work/r.log")"
+done
+
+python3 -I - "$work" <<'PY'
+import sys, pathlib
+work = pathlib.Path(sys.argv[1]); src = pathlib.Path("lifecycle.tla").read_text(); cfg = pathlib.Path("lifecycle.cfg").read_text()
+muts = {
+ "M1": ("    /\\ offer[a].nbf <= now /\\ now <= offer[a].exp\n    /\\ a \\notin consumed", "    /\\ a \\notin consumed"),
+ "M2": ("    /\\ up /\\ state[a] = \"Running\" /\\ a \\notin running", "    /\\ up /\\ state[a] = \"Running\""),
+ "M3": ("    /\\ offer[a].grant /\\ offer[a].policy\n    /\\ consumed'", "    /\\ offer[a].grant\n    /\\ consumed'"),
+ "M4": ("    /\\ running' = {}\n    /\\ crashes' = crashes + 1\n    /\\ UNCHANGED <<offer, countersigned, state, consumed, now,\n                   startCount, startTime, stmtCount>>",
+        "    /\\ running' = {}\n    /\\ crashes' = crashes + 1\n    /\\ state' = [a \\in Agreements |-> IF state[a] = \"Running\" THEN \"Reserved\" ELSE state[a]]\n    /\\ UNCHANGED <<offer, countersigned, consumed, now,\n                   startCount, startTime, stmtCount>>"),
+ "M5": ("    /\\ a \\notin consumed\n", ""),
+}
+for name, (old, new) in muts.items():
+    assert src.count(old) == 1, f"{name}: mutation anchor not found"
+    d = work / name; d.mkdir()
+    (d / "lifecycle.tla").write_text(src.replace(old, new)); (d / "lifecycle.cfg").write_text(cfg)
+PY
+for m in M1 M2 M3 M4 M5; do
+  ( cd "$work/$m" && tlc -config lifecycle.cfg lifecycle.tla > run.log 2>&1 || true )
+  printf "%-18s %s\n" "mutant $m:" "$(verdict "$work/$m/run.log")"
+done

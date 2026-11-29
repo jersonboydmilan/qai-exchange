@@ -1,0 +1,16 @@
+/ QAI spec example. Synthetic values only. Draft v0.1 (Phase 1). /
+{1: 1, 2: h'0102030405060708090a0b0c0d0e0f10',
+  3: "qai://lab-a.example/node/node-a",
+  4: "qai://lab-c.example/node/node-c",
+  5: {1: 1, 2: "quantum/openqasm3-sim-v1", 3: 1, 8: h'5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d',
+  4: {1: [-16, h'e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff'], 2: 412, 3: "text/x-openqasm", 4: "bell.qasm"},
+  6: "main",
+  7: [],
+  15: {"qasm.shots": 1024}},
+  6: [[-16, h'707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f']],
+  7: ["execute"],
+  8: {2: 60000, 3: 268435456, "qasm.shots": 1024, "qasm.qubits": 20},
+  9: {1: "simulator"},
+  10: [1795910400, 1795914000],
+  11: [["INTEGRITY"], ["AUTHORIZED"], ["CLAIMED-EXECUTION"], ["STATISTICALLY-CONSISTENT", "chi-squared", 10000]],
+  12: h'f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f'}

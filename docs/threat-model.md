@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft v0.1, Phase 0. Every mitigation below is **designed, not implemented** |
+| Status | Draft v0.2, Phase 1. Every mitigation below is **designed, not implemented** |
 | Date | 2026-11-29 |
 | Method | Asset/actor analysis + STRIDE per trust boundary + explicit trust assumptions |
 | Companion | [Architecture](architecture.md) · [Limitations](limitations.md) |
@@ -56,6 +56,9 @@
 | TA-6 | The Wasm runtime and simulator correctly implement their semantics | Deterministic re-execution may agree on wrong results |
 | TA-7 | Revocation lists held by an offline verifier are fresh enough for its purpose (freshness is reported) | Revoked keys accepted |
 | TA-8 | Membership is closed or federated (no open Sybil creation) | TA-4 becomes unachievable |
+| TA-9 | Signing times stated by signers are honest, unless anchored in a transparency log | Backdated objects from a compromised key are accepted (T32, ADR-0022) |
+| TA-10 | Executors persist the consumed-id and the Running transition atomically and durably | Duplicate execution after a crash (ADR-0011, ADR-0024) |
+| TA-11 | Decoders enforce canonical CBOR and reject duplicate keys | Parties compute different digests or read different content from the same bytes (ADR-0003; measured: schema validation alone does not catch this) |
 
 ## 5. Trust boundaries
 
@@ -112,11 +115,15 @@ Status for all rows: **Designed.** Each row will gain a test ID once implemented
 | T28 | **Supply-chain compromise of QAI** | T | Pinned dependencies (`Cargo.lock`); `cargo-audit` / `cargo-deny`; reproducible builds; signed releases (Sigstore) with SLSA provenance | Compromised upstream before advisory | CI gates |
 | T29 | **Evidence overclaiming** (a semantic threat: honest data, misleading interpretation) | R | Verifier reports established **and not-established** claims with assumptions; no single "verified" boolean; docs normatively forbid overclaiming | Downstream tools summarising misleadingly | conformance/report-shape |
 | T30 | **Harvest-now-forge-later** (future quantum break of Ed25519 against long-lived evidence) | S, R | Optional dual-signature suite `QAI-S2`; transparency anchoring with timestamps (Beta) | Ed25519-only evidence loses non-repudiation if Ed25519 is broken | documented |
+| T31 | **Seed grinding** (executor tries many seeds for a seeded-stochastic workload and reports the run it prefers) | T | Seed fixed by the requester in the Workload Descriptor (key 8); statement seed must equal it; `REPRODUCED` with the same seed exposes a mismatch | Requester can still grind seeds before offering, which harms only the requester | spec/negative: statement-seed-mismatch (Phase 2 vector) |
+| T32 | **Backdating with a compromised key** (attacker signs new objects claiming a time before the key's revocation) | S, R | Short credential lifetimes; Beta: transparency anchoring bounds real signing time (ADR-0013) | **Undetected in Alpha** for objects claiming pre-revocation times ([RFC 0002 §11.2](../rfcs/0002-node-identity.md#112-backdating-with-a-compromised-key-threat-t32)) | documented |
+| T33 | **Cross-protocol signature reuse** (a node key's TLS handshake signature accepted as a COSE signature, or the reverse) | S | TLS 1.3 and COSE signature inputs begin with different bytes ([RFC 0002 §5.3](../rfcs/0002-node-identity.md#53-key-use)); optional separate TLS key | Argument not yet checked in a symbolic model | Phase 2 symbolic model |
+| T34 | **Key-ID confusion** (object signed by one key matched to another entity's key by `kid`) | S | `kid` is a lookup hint only; verifiers verify with the full key from a validated credential; `kid` must equal the derived thumbprint | None identified | Phase 2 vector: kid-mismatch |
 
 ## 7. Security invariants (to be tested and, where noted, formally modelled)
 
-- **INV-1** No adapter starts execution without a VEA that is dual-signed, valid now, unconsumed, grant-covered and policy-permitted. *(TLA+, negative tests)*
-- **INV-2** Every terminal outcome produces exactly one Execution Statement per agreement per executor. *(TLA+)*
+- **INV-1** No adapter starts execution without a VEA that is dual-signed, valid at start time, unconsumed, grant-covered and policy-permitted, and no agreement is started twice. *(TLA+ `INV1` written, [not yet model-checked](../research/formal-models/README.md); negative tests planned)*
+- **INV-2** Every agreement that reaches `Running` ends with exactly one Execution Statement from that executor, and no agreement that never ran has one. Safety part: never more than one, and none without a start (TLA+ `INV2`). Liveness part: every started agreement eventually gets its statement, assuming fairness and finitely many crashes (TLA+ `EvidenceLiveness`). *(Written, not yet model-checked.)* Rejected, expired and pre-start cancelled agreements produce no statement, consistent with FR-7.
 - **INV-3** Execution Statements are accepted only for the agreement-hash they name. *(Tamarin/ProVerif)*
 - **INV-4** No AI component holds key material or can invoke protocol send paths. *(enforced by crate dependency graph + test)*
 - **INV-5** The verifier crate has no network dependencies. *(enforced by `cargo-deny` rule)*
@@ -127,3 +134,9 @@ Status for all rows: **Designed.** Each row will gain a test ID once implemented
 ## 8. Review cadence
 
 Update this model whenever an RFC changes a message, object or trust boundary. An external review is planned before Alpha release (see [ROADMAP](../ROADMAP.md) Phase 6).
+
+## Changelog
+
+- 2026-11-29 v0.2: added TA-9 to TA-11 from the [security architecture review](../research/reviews/0003-security-architecture-review.md).
+- 2026-11-29 v0.2 (Phase 1): added T31–T34 from the Phase 1 schemas and RFC 0002; made INV-1 and INV-2 precise and linked them to the TLA+ model.
+- 2026-11-29 v0.1 (Phase 0): initial model.

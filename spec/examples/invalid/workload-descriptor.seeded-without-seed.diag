@@ -1,0 +1,7 @@
+/ INVALID: seeded-stochastic class without key 8. /
+/ QAI spec example. Synthetic values only. Draft v0.1 (Phase 1). /
+{1: 1, 2: "quantum/openqasm3-sim-v1", 3: 1,
+  4: {1: [-16, h'e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff'], 2: 412, 3: "text/x-openqasm", 4: "bell.qasm"},
+  6: "main",
+  7: [],
+  15: {"qasm.shots": 1024}}
