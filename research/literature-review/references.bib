@@ -1,0 +1,610 @@
+% QAI prior-art bibliography
+% Companion to research/literature-review/prior-art-review.md
+% Status: Draft v0.1, 2026-11-29
+%
+% Conventions
+% - Only fields the maintainers are confident of are filled in. Missing page
+%   numbers or DOIs are omitted, not guessed.
+% - `note` records verification status. "verify" means the entry needs a check
+%   against the primary source before it is cited in an RFC or paper.
+% - Internet-Drafts are cited by name with the status seen on 2026-11-29.
+%   Drafts change; re-check before citing.
+
+% ---------------------------------------------------------------------------
+% Capability security and authorization
+% ---------------------------------------------------------------------------
+
+@article{dennis1966programming,
+  author  = {Dennis, Jack B. and Van Horn, Earl C.},
+  title   = {Programming Semantics for Multiprogrammed Computations},
+  journal = {Communications of the ACM},
+  volume  = {9},
+  number  = {3},
+  pages   = {143--155},
+  year    = {1966},
+}
+
+@phdthesis{miller2006robust,
+  author = {Miller, Mark Samuel},
+  title  = {Robust Composition: Towards a Unified Approach to Access Control and Concurrency Control},
+  school = {Johns Hopkins University},
+  year   = {2006},
+}
+
+@inproceedings{birgisson2014macaroons,
+  author    = {Birgisson, Arnar and Politz, Joe Gibbs and Erlingsson, {\'U}lfar and Taly, Ankur and Vrable, Michael and Lentczner, Mark},
+  title     = {Macaroons: Cookies with Contextual Caveats for Decentralized Authorization in the Cloud},
+  booktitle = {Network and Distributed System Security Symposium (NDSS)},
+  year      = {2014},
+}
+
+@article{cutler2024cedar,
+  author  = {Cutler, Joseph W. and others},
+  title   = {Cedar: A New Language for Expressive, Fast, Safe, and Analyzable Authorization},
+  journal = {Proceedings of the ACM on Programming Languages},
+  volume  = {8},
+  number  = {OOPSLA1},
+  year    = {2024},
+  note    = {Full author list: verify},
+}
+
+@techreport{nist2020sp800207,
+  author      = {Rose, Scott and Borchert, Oliver and Mitchell, Stu and Connelly, Sean},
+  title       = {Zero Trust Architecture},
+  institution = {National Institute of Standards and Technology},
+  number      = {NIST SP 800-207},
+  year        = {2020},
+}
+
+@misc{biscuit,
+  title        = {Biscuit authorization tokens},
+  howpublished = {\url{https://www.biscuitsec.org/}},
+  note         = {Specification and Rust crate \texttt{biscuit-auth}. Accessed 2026-11-29},
+}
+
+@misc{ucan,
+  title        = {{UCAN}: User Controlled Authorization Networks specification},
+  howpublished = {\url{https://github.com/ucan-wg/spec}},
+  note         = {Accessed 2026-11-29},
+}
+
+% ---------------------------------------------------------------------------
+% Identity
+% ---------------------------------------------------------------------------
+
+@misc{spiffe,
+  title        = {{SPIFFE}: Secure Production Identity Framework for Everyone, specifications},
+  howpublished = {\url{https://github.com/spiffe/spiffe}},
+  note         = {CNCF project. Accessed 2026-11-29},
+}
+
+@misc{w3c2022didcore,
+  author       = {{W3C}},
+  title        = {Decentralized Identifiers ({DIDs}) v1.0},
+  howpublished = {W3C Recommendation},
+  year         = {2022},
+}
+
+% ---------------------------------------------------------------------------
+% Provenance, transparency, signed statements
+% ---------------------------------------------------------------------------
+
+@inproceedings{torresarias2019intoto,
+  author    = {Torres-Arias, Santiago and Afzali, Hammad and Kuppusamy, Trishank Karthik and Curtmola, Reza and Cappos, Justin},
+  title     = {in-toto: Providing Farm-to-Table Guarantees for Bits and Bytes},
+  booktitle = {28th USENIX Security Symposium},
+  year      = {2019},
+}
+
+@inproceedings{newman2022sigstore,
+  author    = {Newman, Zachary and Meyers, John Speed and Torres-Arias, Santiago},
+  title     = {Sigstore: Software Signing for Everybody},
+  booktitle = {ACM SIGSAC Conference on Computer and Communications Security (CCS)},
+  year      = {2022},
+}
+
+@misc{slsa,
+  title        = {{SLSA}: Supply-chain Levels for Software Artifacts},
+  howpublished = {\url{https://slsa.dev/}},
+  note         = {Accessed 2026-11-29},
+}
+
+% ---------------------------------------------------------------------------
+% Verifiable and reproducible computation
+% ---------------------------------------------------------------------------
+
+@inproceedings{goldwasser2008muggles,
+  author    = {Goldwasser, Shafi and Kalai, Yael Tauman and Rothblum, Guy N.},
+  title     = {Delegating Computation: Interactive Proofs for Muggles},
+  booktitle = {40th ACM Symposium on Theory of Computing (STOC)},
+  year      = {2008},
+}
+
+@inproceedings{gennaro2010noninteractive,
+  author    = {Gennaro, Rosario and Gentry, Craig and Parno, Bryan},
+  title     = {Non-interactive Verifiable Computing: Outsourcing Computation to Untrusted Workers},
+  booktitle = {Advances in Cryptology -- CRYPTO 2010},
+  year      = {2010},
+}
+
+@inproceedings{parno2013pinocchio,
+  author    = {Parno, Bryan and Howell, Jon and Gentry, Craig and Raykova, Mariana},
+  title     = {Pinocchio: Nearly Practical Verifiable Computation},
+  booktitle = {IEEE Symposium on Security and Privacy (S\&P)},
+  year      = {2013},
+}
+
+@misc{bensasson2018stark,
+  author       = {Ben-Sasson, Eli and Bentov, Iddo and Horesh, Yinon and Riabzev, Michael},
+  title        = {Scalable, Transparent, and Post-Quantum Secure Computational Integrity},
+  howpublished = {Cryptology ePrint Archive, Paper 2018/046},
+  year         = {2018},
+}
+
+@inproceedings{canetti2011refereed,
+  author    = {Canetti, Ran and Riva, Ben and Rothblum, Guy N.},
+  title     = {Practical Delegation of Computation Using Multiple Servers},
+  booktitle = {ACM Conference on Computer and Communications Security (CCS)},
+  year      = {2011},
+}
+
+@misc{teutsch2017truebit,
+  author = {Teutsch, Jason and Reitwie{\ss}ner, Christian},
+  title  = {A Scalable Verification Solution for Blockchains},
+  year   = {2017},
+  note   = {Truebit whitepaper. Later posted as arXiv:1908.04756},
+}
+
+@misc{gensyn2025verde,
+  author        = {{Gensyn}},
+  title         = {Verde: Verification via Refereed Delegation for Machine Learning Programs},
+  year          = {2025},
+  eprint        = {2502.19405},
+  archivePrefix = {arXiv},
+  note          = {Overhead figures are the authors' own evaluation. Individual author list: verify},
+}
+
+@inproceedings{ong2025toploc,
+  author        = {Ong, Jack Min and others},
+  title         = {{TOPLOC}: A Locality Sensitive Hashing Scheme for Trustless Verifiable Inference},
+  booktitle     = {International Conference on Machine Learning (ICML)},
+  series        = {PMLR},
+  volume        = {267},
+  year          = {2025},
+  eprint        = {2501.16007},
+  archivePrefix = {arXiv},
+  note          = {Full author list and exact title: verify},
+}
+
+@misc{difr2025,
+  title         = {{DiFR}: Inference Verification Despite Nondeterminism},
+  year          = {2025},
+  eprint        = {2511.20621},
+  archivePrefix = {arXiv},
+  note          = {Preprint. Authors and exact title: verify},
+}
+
+@inproceedings{anderson2004boinc,
+  author    = {Anderson, David P.},
+  title     = {{BOINC}: A System for Public-Resource Computing and Storage},
+  booktitle = {Fifth IEEE/ACM International Workshop on Grid Computing (GRID)},
+  year      = {2004},
+}
+
+% ---------------------------------------------------------------------------
+% Negotiation, matching, agreements
+% ---------------------------------------------------------------------------
+
+@article{smith1980contractnet,
+  author  = {Smith, Reid G.},
+  title   = {The Contract Net Protocol: High-Level Communication and Control in a Distributed Problem Solver},
+  journal = {IEEE Transactions on Computers},
+  volume  = {C-29},
+  number  = {12},
+  pages   = {1104--1113},
+  year    = {1980},
+}
+
+@inproceedings{raman1998matchmaking,
+  author    = {Raman, Rajesh and Livny, Miron and Solomon, Marvin},
+  title     = {Matchmaking: Distributed Resource Management for High Throughput Computing},
+  booktitle = {7th IEEE International Symposium on High Performance Distributed Computing (HPDC)},
+  year      = {1998},
+}
+
+@techreport{ogf2007wsagreement,
+  author      = {Andrieux, Alain and others},
+  title       = {Web Services Agreement Specification ({WS-Agreement})},
+  institution = {Open Grid Forum},
+  number      = {GFD.107},
+  year        = {2007},
+}
+
+% ---------------------------------------------------------------------------
+% Confidential computation (context only)
+% ---------------------------------------------------------------------------
+
+@inproceedings{gentry2009fhe,
+  author    = {Gentry, Craig},
+  title     = {Fully Homomorphic Encryption Using Ideal Lattices},
+  booktitle = {41st ACM Symposium on Theory of Computing (STOC)},
+  year      = {2009},
+}
+
+% ---------------------------------------------------------------------------
+% AI agent protocols
+% ---------------------------------------------------------------------------
+
+@misc{a2a,
+  title        = {Agent2Agent ({A2A}) Protocol Specification},
+  howpublished = {\url{https://google-a2a.github.io/A2A/specification}},
+  note         = {Linux Foundation project. Signing profile details unconfirmed as of 2026-11-29},
+}
+
+@misc{mcp,
+  title        = {Model Context Protocol Specification},
+  howpublished = {\url{https://modelcontextprotocol.io/}},
+  note         = {Accessed 2026-11-29},
+}
+
+% ---------------------------------------------------------------------------
+% Quantum networking and quantum computing
+% ---------------------------------------------------------------------------
+
+@article{wootters1982nocloning,
+  author  = {Wootters, William K. and Zurek, Wojciech H.},
+  title   = {A Single Quantum Cannot Be Cloned},
+  journal = {Nature},
+  volume  = {299},
+  pages   = {802--803},
+  year    = {1982},
+}
+
+@inproceedings{bennett1984bb84,
+  author    = {Bennett, Charles H. and Brassard, Gilles},
+  title     = {Quantum Cryptography: Public Key Distribution and Coin Tossing},
+  booktitle = {IEEE International Conference on Computers, Systems and Signal Processing},
+  year      = {1984},
+}
+
+@article{kimble2008quantum,
+  author  = {Kimble, H. J.},
+  title   = {The Quantum Internet},
+  journal = {Nature},
+  volume  = {453},
+  pages   = {1023--1030},
+  year    = {2008},
+}
+
+@article{wehner2018quantum,
+  author  = {Wehner, Stephanie and Elkouss, David and Hanson, Ronald},
+  title   = {Quantum Internet: A Vision for the Road Ahead},
+  journal = {Science},
+  volume  = {362},
+  number  = {6412},
+  year    = {2018},
+}
+
+@inproceedings{dahlberg2019linklayer,
+  author    = {Dahlberg, Axel and others},
+  title     = {A Link Layer Protocol for Quantum Networks},
+  booktitle = {ACM SIGCOMM},
+  year      = {2019},
+}
+
+@inproceedings{kozlowski2020qnp,
+  author        = {Kozlowski, Wojciech and Dahlberg, Axel and Wehner, Stephanie},
+  title         = {Designing a Quantum Network Protocol},
+  booktitle     = {16th International Conference on emerging Networking EXperiments and Technologies (CoNEXT)},
+  year          = {2020},
+  eprint        = {2010.02575},
+  archivePrefix = {arXiv},
+  note          = {Defines QNP. The reason QAI's protocol was renamed QXP},
+}
+
+@article{pompili2022stack,
+  author  = {Pompili, M. and Delle Donne, C. and te Raa, I. and van der Vecht, B. and Skrzypczyk, M. and Ferreira, G. and de Kluijver, L. and Stolk, A. J. and Hermans, S. L. N. and Pawe{\l}czak, P. and Kozlowski, W. and Hanson, R. and Wehner, S.},
+  title   = {Experimental Demonstration of Entanglement Delivery Using a Quantum Network Stack},
+  journal = {npj Quantum Information},
+  volume  = {8},
+  pages   = {121},
+  year    = {2022},
+  doi     = {10.1038/s41534-022-00631-2},
+  note    = {Verified 2026-11-29. Preprint arXiv:2111.11332},
+}
+
+@article{delledonne2025qnodeos,
+  author  = {Delle Donne, Carlo and others},
+  title   = {An Operating System for Executing Applications on Quantum Network Nodes},
+  journal = {Nature},
+  volume  = {639},
+  year    = {2025},
+  doi     = {10.1038/s41586-025-08704-w},
+}
+
+@article{cross2022openqasm3,
+  author  = {Cross, Andrew and Javadi-Abhari, Ali and Alexander, Thomas and others},
+  title   = {{OpenQASM} 3: A Broader and Deeper Quantum Assembly Language},
+  journal = {ACM Transactions on Quantum Computing},
+  volume  = {3},
+  number  = {3},
+  year    = {2022},
+}
+
+@inproceedings{broadbent2009ubqc,
+  author    = {Broadbent, Anne and Fitzsimons, Joseph and Kashefi, Elham},
+  title     = {Universal Blind Quantum Computation},
+  booktitle = {50th IEEE Symposium on Foundations of Computer Science (FOCS)},
+  year      = {2009},
+}
+
+@article{fitzsimons2017verifiable,
+  author  = {Fitzsimons, Joseph F. and Kashefi, Elham},
+  title   = {Unconditionally Verifiable Blind Quantum Computation},
+  journal = {Physical Review A},
+  volume  = {96},
+  year    = {2017},
+}
+
+@inproceedings{mahadev2018classical,
+  author    = {Mahadev, Urmila},
+  title     = {Classical Verification of Quantum Computations},
+  booktitle = {59th IEEE Symposium on Foundations of Computer Science (FOCS)},
+  year      = {2018},
+}
+
+@article{arute2019supremacy,
+  author  = {Arute, Frank and others},
+  title   = {Quantum Supremacy Using a Programmable Superconducting Processor},
+  journal = {Nature},
+  volume  = {574},
+  pages   = {505--510},
+  year    = {2019},
+  doi     = {10.1038/s41586-019-1666-5},
+}
+
+@techreport{etsi-qkd014,
+  author      = {{ETSI}},
+  title       = {Quantum Key Distribution ({QKD}); Protocol and data format of {REST}-based key delivery {API}},
+  institution = {European Telecommunications Standards Institute},
+  number      = {ETSI GS QKD 014},
+  note        = {Version and year: verify},
+}
+
+% ---------------------------------------------------------------------------
+% Post-quantum cryptography (NIST)
+% ---------------------------------------------------------------------------
+
+@techreport{nist2024fips203,
+  author      = {{National Institute of Standards and Technology}},
+  title       = {Module-Lattice-Based Key-Encapsulation Mechanism Standard},
+  institution = {NIST},
+  number      = {FIPS 203},
+  year        = {2024},
+  month       = aug,
+}
+
+@techreport{nist2024fips204,
+  author      = {{National Institute of Standards and Technology}},
+  title       = {Module-Lattice-Based Digital Signature Standard},
+  institution = {NIST},
+  number      = {FIPS 204},
+  year        = {2024},
+  month       = aug,
+}
+
+@techreport{nist2024fips205,
+  author      = {{National Institute of Standards and Technology}},
+  title       = {Stateless Hash-Based Digital Signature Standard},
+  institution = {NIST},
+  number      = {FIPS 205},
+  year        = {2024},
+  month       = aug,
+}
+
+% ---------------------------------------------------------------------------
+% IETF RFCs
+% ---------------------------------------------------------------------------
+
+@misc{rfc2119,
+  author       = {Bradner, S.},
+  title        = {Key words for use in {RFCs} to Indicate Requirement Levels},
+  howpublished = {RFC 2119, BCP 14},
+  year         = {1997},
+}
+
+@misc{rfc2693,
+  author       = {Ellison, C. and Frantz, B. and Lampson, B. and Rivest, R. and Thomas, B. and Ylonen, T.},
+  title        = {{SPKI} Certificate Theory},
+  howpublished = {RFC 2693},
+  year         = {1999},
+}
+
+@misc{rfc6962,
+  author       = {Laurie, B. and Langley, A. and Kasper, E.},
+  title        = {Certificate Transparency},
+  howpublished = {RFC 6962},
+  year         = {2013},
+}
+
+@misc{rfc7250,
+  title        = {Using Raw Public Keys in Transport Layer Security ({TLS}) and Datagram Transport Layer Security ({DTLS})},
+  howpublished = {RFC 7250},
+  year         = {2014},
+}
+
+@misc{rfc8174,
+  author       = {Leiba, B.},
+  title        = {Ambiguity of Uppercase vs Lowercase in {RFC} 2119 Key Words},
+  howpublished = {RFC 8174, BCP 14},
+  year         = {2017},
+}
+
+@misc{rfc8392,
+  title        = {{CBOR} Web Token ({CWT})},
+  howpublished = {RFC 8392},
+  year         = {2018},
+}
+
+@misc{rfc8446,
+  author       = {Rescorla, E.},
+  title        = {The Transport Layer Security ({TLS}) Protocol Version 1.3},
+  howpublished = {RFC 8446},
+  year         = {2018},
+}
+
+@misc{rfc8610,
+  title        = {Concise Data Definition Language ({CDDL})},
+  howpublished = {RFC 8610},
+  year         = {2019},
+}
+
+@misc{rfc8747,
+  title        = {Proof-of-Possession Key Semantics for {CBOR} Web Tokens ({CWTs})},
+  howpublished = {RFC 8747},
+  year         = {2020},
+}
+
+@misc{rfc8949,
+  author       = {Bormann, C. and Hoffman, P.},
+  title        = {Concise Binary Object Representation ({CBOR})},
+  howpublished = {RFC 8949, STD 94},
+  year         = {2020},
+}
+
+@misc{rfc9000,
+  author       = {Iyengar, J. and Thomson, M.},
+  title        = {{QUIC}: A {UDP}-Based Multiplexed and Secure Transport},
+  howpublished = {RFC 9000},
+  year         = {2021},
+}
+
+@misc{rfc9001,
+  author       = {Thomson, M. and Turner, S.},
+  title        = {Using {TLS} to Secure {QUIC}},
+  howpublished = {RFC 9001},
+  year         = {2021},
+}
+
+@misc{rfc9052,
+  author       = {Schaad, J.},
+  title        = {{CBOR} Object Signing and Encryption ({COSE}): Structures and Process},
+  howpublished = {RFC 9052, STD 96},
+  year         = {2022},
+}
+
+@misc{rfc9053,
+  author       = {Schaad, J.},
+  title        = {{CBOR} Object Signing and Encryption ({COSE}): Initial Algorithms},
+  howpublished = {RFC 9053},
+  year         = {2022},
+}
+
+@misc{rfc9162,
+  author       = {Laurie, B. and Messeri, E. and Stradling, R.},
+  title        = {Certificate Transparency Version 2.0},
+  howpublished = {RFC 9162},
+  year         = {2021},
+}
+
+@misc{rfc9334,
+  author       = {Birkholz, H. and Thaler, D. and Richardson, M. and Smith, N. and Pan, W.},
+  title        = {Remote {ATtestation} procedureS ({RATS}) Architecture},
+  howpublished = {RFC 9334},
+  year         = {2023},
+}
+
+@misc{rfc9340,
+  title        = {Architectural Principles for a Quantum Internet},
+  howpublished = {RFC 9340 (IRTF, Informational)},
+  year         = {2023},
+  note         = {Authors: Kozlowski, Wehner, Van Meter, et al. Full list: verify},
+}
+
+@misc{rfc9396,
+  title        = {{OAuth} 2.0 Rich Authorization Requests},
+  howpublished = {RFC 9396},
+  year         = {2023},
+}
+
+@misc{rfc9583,
+  title        = {Application Scenarios for the Quantum Internet},
+  howpublished = {RFC 9583 (IRTF, Informational)},
+  year         = {2024},
+}
+
+@misc{rfc9635,
+  title        = {Grant Negotiation and Authorization Protocol ({GNAP})},
+  howpublished = {RFC 9635},
+  year         = {2024},
+}
+
+@misc{rfc9711,
+  title        = {The Entity Attestation Token ({EAT})},
+  howpublished = {RFC 9711},
+  year         = {2025},
+  note         = {Proposed Standard, April 2025. Verified 2026-11-29},
+}
+
+% ---------------------------------------------------------------------------
+% IETF Internet-Drafts (status as seen 2026-11-29; re-check before citing)
+% ---------------------------------------------------------------------------
+
+@misc{ietf-scitt-architecture,
+  title        = {An Architecture for Trustworthy and Transparent Digital Supply Chains},
+  howpublished = {Internet-Draft draft-ietf-scitt-architecture},
+  note         = {Sources report publication as RFC 9943 in 2026. RFC number and date: verify},
+}
+
+@misc{ietf-wimse-arch,
+  title        = {Workload Identity in a Multi System Environment ({WIMSE}) Architecture},
+  howpublished = {Internet-Draft draft-ietf-wimse-arch-08},
+  year         = {2026},
+  note         = {Informational, July 2026. Verified 2026-11-29},
+}
+
+@misc{fossati-seat-early-attestation,
+  title        = {Early attestation in {TLS} 1.3},
+  howpublished = {Internet-Draft draft-fossati-seat-early-attestation},
+  note         = {Individual draft, input to the IETF SEAT working group. Exact title: verify},
+}
+
+@misc{ietf-cose-dilithium,
+  title        = {{ML-DSA} for {JOSE} and {COSE}},
+  howpublished = {Internet-Draft draft-ietf-cose-dilithium},
+  note         = {IESG-approved, in RFC Editor processing as of 2026-11-29. Algorithm identifiers provisional until published},
+}
+
+@misc{ietf-cbor-cde,
+  title        = {{CBOR} Common Deterministic Encoding ({CDE})},
+  howpublished = {Internet-Draft draft-ietf-cbor-cde-07},
+  note         = {Still an Internet-Draft as of 2026-11-29},
+}
+
+@misc{mcnally-deterministic-cbor,
+  title        = {Deterministic {CBOR} ({dCBOR})},
+  howpublished = {Internet-Draft draft-mcnally-deterministic-cbor-12},
+  note         = {Individual draft. Exact title: verify},
+}
+
+% ---------------------------------------------------------------------------
+% Software (candidate dependencies)
+% ---------------------------------------------------------------------------
+
+@misc{rustcrypto-mldsa,
+  title        = {{RustCrypto} \texttt{ml-dsa} crate},
+  howpublished = {\url{https://docs.rs/crate/ml-dsa/latest}},
+  note         = {Version 0.1.x, pure Rust FIPS 204. Audit status unconfirmed as of 2026-11-29},
+}
+
+@misc{rustls-pq,
+  title        = {Post-quantum key exchange in rustls},
+  howpublished = {\url{https://memorysafety.org/blog/pq-key-exchange}},
+  note         = {X25519MLKEM768 enabled by default since rustls 0.23.27. Verified 2026-11-29},
+}
+
+@misc{wasmtime,
+  title        = {Wasmtime},
+  howpublished = {\url{https://wasmtime.dev/}},
+  note         = {Bytecode Alliance. Deterministic-execution options (NaN canonicalization, fuel) relevant to ADR-0006},
+}

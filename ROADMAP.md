@@ -1,0 +1,194 @@
+# QAI Roadmap
+
+| Field | Value |
+|---|---|
+| Status | Draft v0.1 |
+| Date | 2026-11-29 |
+| Current phase | **Phase 0 (Research and Validation): deliverables drafted, awaiting critical review** |
+| Implemented capabilities | **None** |
+
+No calendar dates are given. Phases are gated by **acceptance criteria**, not time. A phase is complete only when every criterion is met and checked by someone other than its author. Phases are not skipped to produce code sooner.
+
+## Status legend
+
+| Mark | Meaning |
+|---|---|
+| ⬜ | Not started |
+| 🟨 | In progress / drafted |
+| 🟦 | In review |
+| ✅ | Accepted (criteria met, reviewed) |
+
+## Quality gates (apply to every phase)
+
+Each phase MUST produce:
+
+1. Defined objectives.
+2. ADRs for its decisions.
+3. Artifacts.
+4. Automated tests where applicable.
+5. Security considerations.
+6. Known limitations.
+7. Acceptance criteria.
+8. Updated documentation.
+
+From Phase 3 on, CI MUST run:
+
+- `cargo fmt --check`, `cargo clippy -D warnings`;
+- unit, integration and conformance tests (spec test vectors);
+- negative-authorization and adversarial suites;
+- `cargo-audit` and `cargo-deny` (licenses, advisories, banned deps including network deps in `qai-verifier`);
+- fuzzing smoke runs for `qai-codec`;
+- a reproducible-build check (two builds, identical hashes, for release artifacts).
+
+**Reporting rules:** a test is "passing" only if CI executed it. No performance figure is published without harness and raw data.
+
+---
+
+## Phase 0: Research and Validation 🟦
+
+**Objective:** establish what exists, what is missing, and what QAI will and will not claim.
+
+| Deliverable | Status |
+|---|---|
+| [`docs/vision.md`](docs/vision.md) | 🟦 |
+| [`docs/research-agenda.md`](docs/research-agenda.md): gap, novelty challenge, RQs, hypotheses, MTD | 🟦 |
+| [`docs/architecture.md`](docs/architecture.md): requirements, subsystems, objects, protocol sketch, ADR list | 🟦 |
+| [`docs/threat-model.md`](docs/threat-model.md) | 🟦 |
+| [`docs/limitations.md`](docs/limitations.md) | 🟦 |
+| [`rfcs/0001-design-principles.md`](rfcs/0001-design-principles.md) | 🟦 |
+| [`research/literature-review/prior-art-review.md`](research/literature-review/prior-art-review.md) | 🟦 |
+| [`research/literature-review/references.bib`](research/literature-review/references.bib): entries marked "verify" still need checking | 🟦 |
+| [`docs/adr/0001…0016`](docs/adr/README.md) as individual files (0015 Accepted, others Proposed) | 🟦 |
+| [`docs/terminology.md`](docs/terminology.md) (RATS/SCITT-aligned glossary) | 🟦 |
+
+**Acceptance criteria:**
+- [x] Founder decisions D1–D3 below recorded (2026-11-29). D3 is conditional on legal review, tracked in Phase 6.
+- [ ] Gap statement and novelty assessment reviewed by at least one external reviewer with distributed-systems or security background.
+- [ ] Every [S] citation re-verified with a link. Items marked "verify" resolved.
+- [ ] Requirements FR/NFR accepted or amended.
+- [ ] ADRs 0001–0016 written as files with status *Accepted* or *Rejected*.
+
+## Phase 1: Formal Architecture ⬜
+
+**Objective:** make entities, objects, lifecycle and trust boundaries precise enough to model and test.
+
+**Deliverables:**
+- RFC 0002 (Node Identity) draft.
+- Formal definitions of entities, capability model and the VEA (CDDL, `spec/cddl/`).
+- Lifecycle state machine in TLA+ (`research/formal-models/lifecycle.tla`) with safety invariants INV-1 and INV-2.
+- Threat model v0.2.
+- `docs/terminology.md` v0.2 (v0.1 drafted in Phase 0), updated with the formal definitions.
+
+**Acceptance criteria:**
+- [ ] TLC model check passes for the stated invariants on a bounded model. The bounds are documented.
+- [ ] CDDL for VEA, Workload Descriptor, Capability Grant, Execution Statement and Evidence Bundle validates with a CDDL tool against hand-written example instances.
+- [ ] H1 desk-check: the schema expresses Wasm, CPU-AI and quantum-simulator workloads without class-specific core fields. Write down the result whichever way it goes.
+
+## Phase 2: Protocol Design ⬜
+
+**Objective:** specify the protocol precisely enough for an independent implementation.
+
+**Deliverables:**
+- RFC 0003 Protocol Envelope.
+- RFC 0004 Resource Discovery.
+- RFC 0005 Computational Contract (VEA).
+- RFC 0006 Verifiable Execution and Evidence.
+- `spec/registries/` (message types, error codes, evidence/claim types).
+- `spec/test-vectors/` v0: valid and invalid encodings, expected verifier verdicts.
+- Symbolic model (Tamarin or ProVerif) of HELLO, transcript binding, OFFER/ACCEPT and STATEMENT.
+
+**Acceptance criteria:**
+- [ ] Symbolic model shows injective agreement on VEA terms, non-transplantation of statements and downgrade resistance, or documents the attacks found and the spec fixes.
+- [ ] Test vectors cover every tampering class in H3.
+- [ ] Protocol name QXP (D1) used throughout RFCs 0003–0006 and `spec/`.
+- [ ] RFCs reach "Last Call" with a public comment period.
+
+## Phase 3: Reference Implementation (core) ⬜
+
+**Objective:** implement the protocol core and build the **Minimal Thesis Demonstrator (MTD)**.
+
+**Deliverables (crates):** `qai-core`, `qai-codec`, `qai-identity`, `qai-policy`, `qai-protocol`, `qai-transport` (memory + QUIC), `qai-discovery`, `qai-exchange`, `qai-store`, `qai-node`, `qai-cli`; adapter `cpu-wasm`; `examples/minimal-thesis`.
+
+**Acceptance criteria:**
+- [ ] All spec test vectors pass in CI.
+- [ ] MTD runs from documented instructions on a clean machine (two nodes, Wasm workload).
+- [ ] Negative-authorization suite (H4) passes in CI: no grant, expired VEA, wrong audience, substituted workload, replayed agreement, missing countersignature.
+- [ ] Adversarial-advisor fuzz harness exists (H7) even though only the deterministic advisor ships.
+- [ ] `cargo-deny` rule enforces no network deps in the verifier path.
+
+## Phase 4: Execution Evidence ⬜
+
+**Objective:** complete evidence generation and offline verification. Test the core thesis.
+
+**Deliverables:** `qai-evidence`, `qai-verifier`; `qai-cli verify`; adversarial mutation suite (X2); coordinator-compromise scenarios (X7); overhead benchmark harness (X4); updated limitations.
+
+**Acceptance criteria:**
+- [ ] **H2:** offline verifier evaluates the corpus correctly in a network-isolated container.
+- [ ] **H3:** all tampering classes rejected by the mutation suite in CI.
+- [ ] **H8 (pre-transparency subset):** forged or altered evidence from a compromised coordinator is detected. Censorship is documented as undetected.
+- [ ] Verification reports always include not-established claims and assumptions (INV-6), checked by conformance vectors.
+- [ ] Overhead benchmarks published with raw data (H6), or explicitly deferred.
+
+**Milestone M-MTD: thesis checkpoint.** If H2 or H3 is falsified, stop and revise the design before Phase 5.
+
+## Phase 5: Quantum Integration ⬜
+
+**Objective:** add a simulator-backed quantum compute service with honest evidence. Define the QPU interface.
+
+**Deliverables:** `qai-quantum` (traits, OpenQASM 3 subset parser); `adapters/quantum-simulator` (seeded); reference cross-check corpus vs. an established simulator; `QuantumCommunicationService` interface documented as unimplemented; hybrid workflow example (classical → quantum → classical DAG); `docs/quantum-extensions.md` (QKD key-delivery and entanglement-service boundaries, RFC 9340 vocabulary).
+
+**Acceptance criteria:**
+- [ ] **H5:** seeded simulator results are byte-identical across ≥3 platforms in CI.
+- [ ] Simulator amplitudes and distributions agree with the reference simulator on the corpus within documented tolerance.
+- [ ] INV-7: every simulator statement is labelled `simulator`, and the verifier reports it.
+- [ ] **H9** simulation study published, with results reported whichever way they go.
+
+## Phase 6: Open-Source Release (QAI Alpha 0.1) ⬜
+
+**Objective:** a public Alpha that someone else can install, run, understand, test and extend without founder help.
+
+**Deliverables:**
+- `examples/three-node-network`: the full 12-step lifecycle ([architecture §16](docs/architecture.md#16-mapping-to-the-qai-alpha-01-demonstration)), including `ai-cpu` inference on Node B and failure/recovery.
+- README, `docs/getting-started.md`, CONTRIBUTING (DCO), CODE_OF_CONDUCT, GOVERNANCE, SECURITY (private reporting), AUTHORS, LICENSE (Apache-2.0) + spec license (CC BY 4.0), per D3 and confirmed by legal review.
+- Signed, reproducible release artifacts with provenance.
+- Labelled `good-first-issue` tasks across the seven contribution tracks.
+- Call for independent technical review.
+
+**Acceptance criteria:**
+- [ ] A developer with no prior contact reproduces the three-node demo from the docs alone. Their report is recorded.
+- [ ] External security review of `qai-codec`, `qai-protocol` and `qai-verifier` scheduled or completed, with findings published.
+- [ ] `docs/limitations.md` matches actual behavior at release.
+- [ ] No document claims an unimplemented capability.
+- [ ] Legal review of D3 licensing completed, and its outcome recorded. LICENSE files present before the first public push.
+
+---
+
+## Beyond Alpha (indicative only)
+
+| Stage | Themes |
+|---|---|
+| **Beta: federation** | Cross-domain federation bundles; SCITT-compatible transparency anchoring (H8 full); `REPRODUCED(k,d)` with refereed-delegation dispute resolution; TEE attestation adapters (RATS/EAT); A2A Agent Card mapping; PQ dual-signature suite `QAI-S2`; second independent implementation (interop) |
+| **Research Network** | Real QPU adapters (nondeterministic class); GPU inference verification research (reproducible operators, statistical verification); zkVM `PROVEN` plug-in; open-membership/Sybil research; experimental quantum-communication service adapters as they become available |
+
+## Open founder decisions
+
+| ID | Decision | Options | Recommendation |
+|---|---|---|---|
+| **D1** | Protocol name | Keep "QNP" (collides with Kozlowski et al. 2020) / **QXP** / other | ✅ **Decided 2026-11-29: QXP (QAI Exchange Protocol).** Recorded as ADR-0015. Trademark clearance pending |
+| **D2** | Project positioning | "Quantum–AI Internet" with disclaimer / "open computational exchange for classical, AI and quantum services" | ✅ **Decided 2026-11-29:** keep QAI brand; tagline "an open computational exchange for classical, AI and quantum services"; "Quantum–AI Internet" dropped; disclaimer from vision §4 kept |
+| **D3** | Licensing | Apache-2.0 code + CC BY 4.0 specs (legal review) | ✅ **Decided 2026-11-29, conditional on legal review:** Apache-2.0 for code, CC BY 4.0 for specifications. Questions for the review: dual-licensing code snippets and CDDL in specs under Apache-2.0, and DCO vs. CLA |
+| D4 | Policy engine | Cedar / native | Spike both in Phase 1. Decide by ADR-0008 |
+| D5 | Simulator | In-tree / existing crate | Decide by correctness evidence (ADR-0007) |
+| D6 | A2A mapping timing | Alpha / Beta | Beta (focus) |
+
+## Contribution tracks
+
+| Track | Phase 0–2 entry points |
+|---|---|
+| 1. Protocol engineering | Envelope CDDL, registries, test vectors |
+| 2. Distributed systems | TLA+ lifecycle model, failure/abandonment semantics |
+| 3. Cryptography & security | Symbolic model, threat-model review, codec fuzzing plan |
+| 4. AI orchestration | Advisor trait, adversarial-advisor harness |
+| 5. Classical compute | Deterministic Wasm profile evaluation |
+| 6. Quantum computing | OpenQASM 3 subset definition, simulator cross-check corpus, H9 study design |
+| 7. Documentation & research | references.bib, terminology, prior-art re-verification |
