@@ -1,0 +1,90 @@
+; spec/cddl/common.cddl
+; QAI common types. Draft v0.1 (Phase 1). Not normative until RFC 0005.
+;
+; Encoding: CBOR (RFC 8949) Core Deterministic Encoding (§4.2.1) plus the
+; QAI profile in docs/architecture.md §10.3: integer keys for core
+; structures, no floating point, no indefinite lengths, tags only from an
+; allow-list (none are used in these schemas).
+;
+; Object digests: the digest of a signed QAI object is SHA-256 over its COSE
+; payload bytes exactly as received. Implementations never re-encode to hash.
+
+schema-version = 1
+
+; Seconds since 1970-01-01T00:00:00Z. Untagged unsigned integer.
+qai-time = uint
+
+; [not-before, expires]. Rule (prose): nbf <= exp.
+validity = [nbf: qai-time, exp: qai-time]
+
+id16 = bstr .size 16
+nonce32 = bstr .size 32
+seed32 = bstr .size 32
+kid16 = bstr .size 16
+
+; qai://<trust-domain>/<kind>/<name>  (RFC 0002 §4)
+entity-id = tstr .regexp "qai://[a-z0-9][a-z0-9.-]*/(node|agent|provider|operator|issuer)/[A-Za-z0-9._-]+"
+
+; An entity ID whose kind is "issuer" (RFC 0002 §4.3, §6.1).
+issuer-id = tstr .regexp "qai://[a-z0-9][a-z0-9.-]*/issuer/[A-Za-z0-9._-]+"
+
+; Algorithm-agile digest. alg uses COSE hash algorithm identifiers (RFC 9054).
+digest = sha-256-digest / sha-384-digest
+sha-256-digest = [alg: -16, value: bstr .size 32]
+sha-384-digest = [alg: -43, value: bstr .size 48]
+
+; Content-addressed artifact (module, model, circuit source, input, output).
+artifact-ref = {
+  1 => digest,            ; digest of the exact artifact bytes
+  2 => uint,              ; size in bytes
+  ? 3 => tstr,            ; media type, e.g. "application/wasm"
+  ? 4 => tstr,            ; name, e.g. an input or output slot name
+}
+
+; e.g. "wasm/deterministic-v1", "ai/onnx-cpu-v1", "quantum/openqasm3-sim-v1".
+; Registry: spec/registries (Phase 2).
+workload-type = tstr .regexp "[a-z0-9]+/[a-z0-9.-]+-v[0-9]+"
+
+; e.g. "execute". Registry: spec/registries (Phase 2).
+operation = tstr
+
+; Class-specific names are namespaced "<class>.<name>", e.g. "wasm.fuel",
+; "qasm.shots". Integer keys are reserved for class-neutral core fields.
+class-key = tstr .regexp "[a-z0-9]+[.][a-z0-9-]+"
+
+; Limits (in agreements and grants) and measured usage (in statements).
+; Integer keys are class-neutral. Class-specific limits use class-key names.
+resource-limits = {
+  ? 1 => uint,            ; cpu-time-ms
+  ? 2 => uint,            ; wall-time-ms
+  ? 3 => uint,            ; memory-bytes
+  ? 4 => uint,            ; output-bytes
+  * class-key => uint,    ; e.g. "wasm.fuel", "qasm.shots", "qasm.qubits"
+}
+
+backend-kind = "simulator" / "hardware"
+
+attestation-type = tstr   ; e.g. "eat/tpm2", "eat/sev-snp"
+
+conditions = {
+  ? 1 => backend-kind,          ; required backend kind
+  ? 2 => [+ attestation-type],  ; acceptable attestation types
+  ? 3 => [+ tstr],              ; allowed regions (registry TBD)
+}
+
+; Class-specific parameters, typed per workload type by the registry.
+extensions = { + class-key => any }
+
+; Assurance claims (architecture §7.6). Orthogonal, not a ladder.
+claim-name = "INTEGRITY" / "AUTHORIZED" / "CLAIMED-EXECUTION" /
+             "ATTESTED-ENVIRONMENT" / "REPRODUCED" / "OUTPUT-CHECKED" /
+             "STATISTICALLY-CONSISTENT" / "PROVEN"
+
+claim-req = ["INTEGRITY"] /
+            ["AUTHORIZED"] /
+            ["CLAIMED-EXECUTION"] /
+            ["ATTESTED-ENVIRONMENT", attestation-type] /
+            ["REPRODUCED", k: uint .ge 2, d: uint .ge 1] /
+            ["OUTPUT-CHECKED", checker: digest] /
+            ["STATISTICALLY-CONSISTENT", test: tstr, alpha-ppm: 1..999999] /
+            ["PROVEN", system: tstr]

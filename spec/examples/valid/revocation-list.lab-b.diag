@@ -1,0 +1,6 @@
+/ QAI spec example. Synthetic values only. Draft v0.1 (Phase 1). /
+{1: 1, 2: "qai://lab-b.example/issuer/root",
+  3: 7,
+  4: 1795906800,
+  5: 1795993200,
+  6: [{1: ["credential", h'1112131415161718191a1b1c1d1e1f20'], 2: 1795903200, 3: "key-compromise"}]}

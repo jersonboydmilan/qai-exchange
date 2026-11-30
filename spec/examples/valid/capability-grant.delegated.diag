@@ -1,0 +1,11 @@
+/ QAI spec example. Synthetic values only. Draft v0.1 (Phase 1). /
+{1: 1, 2: h'1112131415161718191a1b1c1d1e1f20',
+  3: "qai://lab-a.example/node/node-a",
+  4: "qai://lab-a.example/agent/planner-1",
+  5: ["qai://lab-b.example/node/node-b"],
+  6: ["execute"],
+  7: ["wasm/deterministic-v1"],
+  8: [1795910400, 1795996800],
+  9: {1: {1: 10000, 2: 30000, 3: 67108864, "wasm.fuel": 1000000000}, 2: [[-16, h'a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf']]},
+  10: [-16, h'7172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f90'],
+  11: 0}

@@ -1,0 +1,6 @@
+/ INVALID: deterministic class must not carry a seed. /
+/ QAI spec example. Synthetic values only. Draft v0.1 (Phase 1). /
+{1: 1, 2: "wasm/deterministic-v1", 3: 0, 8: h'5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d',
+  4: {1: [-16, h'a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf'], 2: 48213, 3: "application/wasm", 4: "sha256sum.wasm"},
+  6: "run",
+  7: [{1: [-16, h'b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf'], 2: 1024, 4: "input"}]}

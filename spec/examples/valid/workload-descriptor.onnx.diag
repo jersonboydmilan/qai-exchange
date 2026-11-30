@@ -1,0 +1,5 @@
+/ QAI spec example. Synthetic values only. Draft v0.1 (Phase 1). /
+{1: 1, 2: "ai/onnx-cpu-v1", 3: 0,
+  4: {1: [-16, h'c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf'], 2: 1800000, 3: "application/onnx", 4: "mnist-small.onnx"},
+  6: "main_graph",
+  7: [{1: [-16, h'd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef'], 2: 3136, 4: "image"}]}

@@ -1,0 +1,24 @@
+; spec/cddl/grant.cddl
+; Capability grant (ADR-0009). Draft v0.1 (Phase 1). COSE_Sign1 payload,
+; signed by the issuer. A delegated grant names its parent by digest and
+; may only narrow the parent's authority (checked in prose rules, not CDDL).
+
+capability-grant = {
+  1 => schema-version,
+  2 => id16,                 ; grant-id
+  3 => entity-id,            ; issuer (grantor), the signer
+  4 => entity-id,            ; subject (grantee, e.g. a requester or agent)
+  5 => [+ entity-id],        ; audience: executors that may honour this grant
+  6 => [+ operation],
+  7 => [+ workload-type],
+  8 => validity,
+  ? 9 => caveats,
+  ? 10 => digest,            ; parent grant digest (delegation)
+  ? 11 => uint,              ; remaining delegation depth (0: may not delegate)
+}
+
+caveats = {
+  ? 1 => resource-limits,    ; per-agreement ceilings
+  ? 2 => [+ digest],         ; allowed primary-artifact digests
+  ? 3 => conditions,         ; conditions every VEA under this grant must carry
+}

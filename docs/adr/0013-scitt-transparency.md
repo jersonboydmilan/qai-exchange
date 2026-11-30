@@ -28,7 +28,7 @@ Without a transparency log, a compromised coordinator or executor can show diffe
 ## Consequences
 
 - **Positive:** reuses a standard; enables equivocation detection.
-- **Negative:** depends on SCITT's publication status (RFC number unconfirmed on 2026-11-29) and on the availability of transparency services.
+- **Negative:** depends on the availability of SCITT transparency services. The architecture is published (RFC 9943, June 2026; receipts in RFC 9942).
 
 ## Evidence needed / review trigger
 

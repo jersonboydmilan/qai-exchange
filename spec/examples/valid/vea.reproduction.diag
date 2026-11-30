@@ -1,0 +1,16 @@
+/ QAI spec example. Synthetic values only. Draft v0.1 (Phase 1). /
+{1: 1, 2: h'1112131415161718191a1b1c1d1e1f20',
+  3: "qai://lab-a.example/node/node-a",
+  4: "qai://lab-c.example/node/node-c",
+  5: {1: 1, 2: "wasm/deterministic-v1", 3: 0,
+  4: {1: [-16, h'a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf'], 2: 48213, 3: "application/wasm", 4: "sha256sum.wasm"},
+  6: "run",
+  7: [{1: [-16, h'b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf'], 2: 1024, 4: "input"}]},
+  6: [[-16, h'707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f']],
+  7: ["execute"],
+  8: {1: 10000, 2: 30000, 3: 67108864, 4: 1048576, "wasm.fuel": 1000000000},
+  9: {},
+  10: [1795910400, 1795914000],
+  11: [["INTEGRITY"], ["AUTHORIZED"], ["CLAIMED-EXECUTION"], ["REPRODUCED", 2, 2]],
+  12: h'f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f',
+  16: [-16, h'808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f']}

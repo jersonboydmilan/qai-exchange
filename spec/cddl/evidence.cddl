@@ -1,0 +1,55 @@
+; spec/cddl/evidence.cddl
+; Evidence Bundle and Verification Report. Draft v0.1 (Phase 1).
+; The bundle is unsigned. Its members are signed objects carried as the
+; exact bytes received, so digests are computed over received bytes.
+
+evidence-bundle = {
+  1 => schema-version,
+  2 => bstr,                   ; VEA: COSE_Sign bytes
+  3 => [+ bstr],               ; capability grants: COSE_Sign1 bytes, full chains
+  4 => bstr,                   ; Execution Statement: COSE_Sign1 bytes
+  ? 5 => [+ attestation-item],
+  ? 6 => [+ reproduction-item],
+  ? 7 => [+ bstr],             ; identity credentials of all signers (COSE_Sign1 CWTs)
+  ? 8 => [+ bstr],             ; revocation lists (COSE_Sign1)
+  ? 9 => [+ bstr],             ; key-rotation statements (COSE_Sign1)
+  ? 10 => [+ bstr],            ; SCITT receipts (Beta)
+}
+
+attestation-item = {
+  1 => attestation-type,
+  2 => digest,                 ; H(statement payload): the binding required by B4
+  3 => bstr,                   ; EAT (RFC 9711), possibly wrapping vendor evidence
+}
+
+reproduction-item = {
+  1 => bstr,                   ; sub-agreement VEA (COSE_Sign bytes; key 16 set)
+  2 => bstr,                   ; its Execution Statement (COSE_Sign1 bytes)
+}
+
+; Optionally signed by the verifier (COSE_Sign1).
+; Rule (prose, INV-6): key 5 lists every claim-name exactly once.
+verification-report = {
+  1 => schema-version,
+  2 => digest,                 ; agreement-hash evaluated
+  3 => qai-time,               ; evaluated-at (verifier clock)
+  4 => digest,                 ; digest of the trust-anchor set used
+  5 => [8*8 claim-result],     ; one per claim-name
+  6 => bool,                   ; requirements-met (VEA key 11)
+  ? 7 => backend-kind,         ; REQUIRED when the statement names a backend (INV-7)
+  ? 8 => qai-time,             ; issued-at of the newest revocation list used
+}
+
+claim-result = {
+  1 => claim-name,
+  2 => claim-status,
+  3 => [* assumption],
+  ? 4 => tstr,                 ; human-readable detail; never security-relevant
+  ? 5 => claim-req,            ; the parameterised claim evaluated, if any
+}
+
+claim-status = "established" / "not-established" / "failed" / "not-applicable"
+
+; Identifiers such as "TA-1" (threat model) or "REVOCATION-FRESHNESS".
+; Registry: spec/registries (Phase 2).
+assumption = tstr

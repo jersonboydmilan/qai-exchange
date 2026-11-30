@@ -1,0 +1,12 @@
+/ QAI spec example. Synthetic values only. Draft v0.1 (Phase 1). /
+{1: 1, 2: [-16, h'8182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0'],
+  3: "qai://lab-c.example/node/node-c",
+  4: ["completed"],
+  5: [-16, h'e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff'],
+  6: [],
+  7: [{1: [-16, h'9192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0'], 2: 64, 3: "application/cbor", 4: "counts"}],
+  8: {1: "qai-statevector", 2: "0.0.0-example", 3: "quantum/openqasm3-sim-v1", 4: "aarch64",
+      5: {1: "simulator", 2: "qai-statevector", 3: "0.0.0-example", 4: 20}},
+  9: {2: 420, 3: 16384, "qasm.shots": 1024, "qasm.qubits": 2},
+  10: [1795910520, 1795910521],
+  11: h'5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d'}

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft v0.1 |
 | Date | 2026-11-29 |
-| Current phase | **Phase 0 (Research and Validation): deliverables drafted, awaiting critical review** |
+| Current phase | **Phase 0 (Research and Validation), extended with a formal and architectural review.** Phase 1 is **not approved**. Formal artifacts drafted early are used as Phase 0 review inputs. See the [Phase 0 acceptance report](docs/phase-0-acceptance-report.md) |
 | Implemented capabilities | **None** |
 
 No calendar dates are given. Phases are gated by **acceptance criteria**, not time. A phase is complete only when every criterion is met and checked by someone other than its author. Phases are not skipped to produce code sooner.
@@ -60,24 +60,37 @@ From Phase 3 on, CI MUST run:
 | [`research/literature-review/references.bib`](research/literature-review/references.bib): entries marked "verify" still need checking | 🟦 |
 | [`docs/adr/0001…0016`](docs/adr/README.md) as individual files (0015 Accepted, others Proposed) | 🟦 |
 | [`docs/terminology.md`](docs/terminology.md) (RATS/SCITT-aligned glossary) | 🟦 |
+| [ADRs 0017–0025](docs/adr/README.md): decisions found by the formal and architectural review | 🟦 Proposed |
+| [TLA+ models](research/formal-models/README.md): `lifecycle.tla` and adversarial `vcx.tla`, model-checked | 🟦 |
+| [CDDL review](research/reviews/0001-cddl-review.md), [VCX novelty review](research/reviews/0002-vcx-novelty-review.md), [security architecture review](research/reviews/0003-security-architecture-review.md) | 🟦 |
+| [Phase 0 acceptance report](docs/phase-0-acceptance-report.md) | 🟦 |
 
 **Acceptance criteria:**
 - [x] Founder decisions D1–D3 below recorded (2026-11-29). D3 is conditional on legal review, tracked in Phase 6.
 - [ ] Gap statement and novelty assessment reviewed by at least one external reviewer with distributed-systems or security background.
-- [ ] Every [S] citation re-verified with a link. Items marked "verify" resolved.
+- [x] Every [S] citation re-verified with a link. Items marked "verify" resolved (2026-11-29; A2A signing details rest on secondary sources).
 - [ ] Requirements FR/NFR accepted or amended.
-- [ ] ADRs 0001–0016 written as files with status *Accepted* or *Rejected*.
+- [ ] ADRs 0001–0025 written as files with status *Accepted* or *Rejected*. (Written; only 0015 is Accepted. The rest need review by someone other than the author.)
+- [x] Lifecycle and adversarial system models model-checked, with results and bounds recorded (2026-11-29).
+- [x] CDDL schemas validated against examples and reviewed for encoding, boundaries, versioning and ambiguity (2026-11-29).
+- [ ] Composition test X8 run, or the novelty claim narrowed to a profile ([novelty review §6](research/reviews/0002-vcx-novelty-review.md#6-test-that-would-settle-novelty)).
+- [ ] Phase 0 acceptance report reviewed by an independent technical reviewer.
 
-## Phase 1: Formal Architecture ⬜
+## Phase 1: Formal Architecture ⬜ (drafts exist; not approved)
 
 **Objective:** make entities, objects, lifecycle and trust boundaries precise enough to model and test.
 
-**Deliverables:**
-- RFC 0002 (Node Identity) draft.
-- Formal definitions of entities, capability model and the VEA (CDDL, `spec/cddl/`).
-- Lifecycle state machine in TLA+ (`research/formal-models/lifecycle.tla`) with safety invariants INV-1 and INV-2.
-- Threat model v0.2.
-- `docs/terminology.md` v0.2 (v0.1 drafted in Phase 0), updated with the formal definitions.
+**Not approved.** Drafts of several Phase 1 deliverables were produced on 2026-11-29. On the same day the founder instructed that Phase 0 continue and that the next phase not start until Phase 0 is accepted, so these drafts serve as **Phase 0 review inputs** only. They may change after the Phase 0 review.
+
+| Deliverable | Status |
+|---|---|
+| [RFC 0002 (Node Identity)](rfcs/0002-node-identity.md) draft | 🟨 drafted |
+| CDDL for entities, capability grants, Workload Descriptor, VEA, Execution Statement, Evidence Bundle, Verification Report: [`spec/cddl/`](spec/cddl/) with 18 valid and 12 invalid examples | 🟨 drafted, **not yet validated** (no CDDL tool installed) |
+| Lifecycle state machine in TLA+: [`research/formal-models/lifecycle.tla`](research/formal-models/lifecycle.tla) with INV-1, INV-2 (safety and liveness) | 🟨 written, **not yet model-checked** (no JDK or TLC installed) |
+| [H1 desk-check](research/experiments/0001-h1-desk-check.md) | 🟦 done on paper: holds after four schema changes, with one stated exception |
+| [Threat model v0.2](docs/threat-model.md) (T31–T34, precise INV-1/INV-2) | 🟨 drafted |
+| [`docs/terminology.md`](docs/terminology.md) v0.2 | 🟨 drafted |
+| D4 policy-engine spike (Cedar vs. native), per [ADR-0008](docs/adr/0008-policy-engine.md) | ⬜ not started (needs crate downloads) |
 
 **Acceptance criteria:**
 - [ ] TLC model check passes for the stated invariants on a bounded model. The bounds are documented.

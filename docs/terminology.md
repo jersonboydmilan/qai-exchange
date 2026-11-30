@@ -2,13 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft v0.1, Phase 0 |
+| Status | Draft v0.2, Phase 1 |
 | Date | 2026-11-29 |
 | Normative for | All QAI documents, RFCs, code identifiers and public communication |
 
 This glossary fixes the meaning of terms used across QAI. Where an IETF architecture already defines a term, QAI uses that definition and cites it. It does not redefine it. The definitions below paraphrase the source documents. The sources are authoritative where they differ.
 
-Sources: RATS = RFC 9334; EAT = RFC 9711; SCITT = `draft-ietf-scitt-architecture`; QI = RFC 9340; BCP 14 = RFC 2119 / RFC 8174. Full citations are in [`references.bib`](../research/literature-review/references.bib).
+Sources: RATS = RFC 9334; EAT = RFC 9711; SCITT = RFC 9943; QI = RFC 9340; BCP 14 = RFC 2119 / RFC 8174. Full citations are in [`references.bib`](../research/literature-review/references.bib).
 
 ## 1. Conventions
 
@@ -66,6 +66,9 @@ Sources: RATS = RFC 9334; EAT = RFC 9711; SCITT = `draft-ietf-scitt-architecture
 |---|---|
 | **Trust Domain** | An administrative authority that issues identity credentials and sets policy. Modelled on SPIFFE trust domains |
 | **Trust anchor** | A public key a QAI Verifier or node trusts directly, normally a trust-domain issuer key. Configured per party. There is no global root |
+| **Trust-anchor set** | The list of trust anchors a party is configured with. Its digest is recorded in every Verification Report ([RFC 0002 §8](../rfcs/0002-node-identity.md#8-trust-anchors-and-trust-domains)) |
+| **Identity credential** | A CWT signed by a trust-domain issuer binding an entity ID to a public key (`cnf`). Short-lived. Confers no permission ([RFC 0002 §6](../rfcs/0002-node-identity.md#6-identity-credentials)) |
+| **Key ID (`kid`)** | First 16 bytes of the SHA-256 COSE Key Thumbprint (RFC 9679). A lookup hint, never an authenticator |
 | **Entity ID** | `qai://<trust-domain>/<kind>/<name>`, mappable one-to-one to a SPIFFE ID |
 | **Node** | A running QAI process holding a node key. It may host executors |
 | **Agent** | A software principal (for example an AI agent) with its own identity and grants |
@@ -92,12 +95,14 @@ Sources: RATS = RFC 9334; EAT = RFC 9711; SCITT = `draft-ietf-scitt-architecture
 | **agreement-id** | A random 16-byte identifier inside a VEA. Executed at most once per executor (B5) |
 | **agreement-hash** | SHA-256 of the VEA payload bytes exactly as signed |
 | **Execution Statement** | The executor's signed assertion of what happened under an agreement: outcome, output digests, environment, usage, optional attestation. **An assertion, not a proof** |
-| **Statement core** | The fields of an Execution Statement that attestation must commit to (B4) |
-| **Reproduction Statement** | An independent executor's Execution Statement for the same workload under a linked sub-agreement |
+| **Statement core** | The whole Execution Statement payload. Attestation commits to its hash (B4). Attestation evidence travels beside the statement in the bundle |
+| **Reproduction Statement** | An Execution Statement from an independent executor under a **sub-agreement**: a VEA whose key 16 (`reproduces`) names the primary agreement-hash. Not a separate object type |
 | **Evidence Bundle** | An unsigned container holding everything a QAI Verifier needs. Its contents are individually signed |
 | **Verification Report** | A QAI Verifier's output: every assurance claim marked established, not-established, failed or not-applicable, with the assumptions each rests on |
 | **ABANDON / DISPUTE** | Signed records that a requester gave up on an agreement, or disputes its result. Neither invalidates the original evidence |
 | **supersedes** | A VEA field naming the agreement-hash of a failed or abandoned predecessor |
+| **Object digest** | SHA-256 over a signed object's COSE payload bytes exactly as received. Agreement-hash is the object digest of a VEA |
+| **Class key** | A namespaced text key `<class>.<name>` (e.g. `wasm.fuel`, `qasm.shots`) for class-specific limits and parameters. Integer keys are reserved for class-neutral core fields |
 
 ## 7. Binding rules
 

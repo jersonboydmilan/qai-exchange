@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | **Accepted** |
-| Date | 2026-11-29 |
+| Date | 2026-11-29 (reconfirmed 2026-11-30: a proposed provisional name "QAI Protocol" was considered and declined; QXP stands) |
 | Deciders | QAI maintainers (founder decision D1) |
 | Related | [ROADMAP](../../ROADMAP.md) D1; [prior-art review §12](../../research/literature-review/prior-art-review.md#12-naming-review); [architecture §10](../architecture.md#10-qai-protocol-qxp-qai-exchange-protocol) |
 

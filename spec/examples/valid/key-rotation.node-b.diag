@@ -1,0 +1,6 @@
+/ QAI spec example. Synthetic values only. Draft v0.1 (Phase 1). /
+{1: 1, 2: "qai://lab-b.example/node/node-b",
+  3: h'4b4c4d4e4f505152535455565758595a',
+  4: {1: 1, 2: h'5b5c5d5e5f606162636465666768696a', 3: -8, -1: 6, -2: h'aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9'},
+  5: 1795910400,
+  6: 1795996800}

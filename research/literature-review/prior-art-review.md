@@ -67,7 +67,7 @@ Every QAI document uses these labels:
 |---|---|---|
 | IETF RATS Architecture (RFC 9334, 2023) **[S]** | Roles (Attester, Verifier, Relying Party), Evidence vs. Attestation Results, passport/background-check models | **Adopt RATS vocabulary verbatim.** QAI's attestation layer is a RATS profile |
 | Entity Attestation Token, RFC 9711 (Proposed Standard, April 2025) **[S]** *(verified 2026-11-29)* | CWT/JWT-based attestation claims, nested submodules | **Reuse** as the attestation-evidence carrier |
-| IETF SEAT WG, `draft-fossati-seat-early-attestation` (individual I-D) **[S]** *(verified 2026-11-29)* | Attestation bound to a (D)TLS 1.3 connection | Track. Possible future channel-bound attestation for QAI's QUIC adapter |
+| IETF SEAT WG, `draft-fossati-seat-early-attestation-06`, *Using Attestation in TLS and DTLS* (individual I-D, August 2026) **[S]** *(verified 2026-11-29)* | Attestation bound to a (D)TLS 1.3 connection | Track, with caution: `draft-usama-seat-early-attestation-is-broken` argues its key schedule conflicts with TLS 1.3. Do not depend on it until the WG settles |
 | TPM 2.0; Intel SGX/TDX; AMD SEV-SNP; Arm CCA; NVIDIA H100/Blackwell confidential computing **[S]** | Hardware roots of trust and measured, isolated execution | Optional executor capabilities. Never required |
 | TEE attack literature (Foreshadow, SGAxe, CacheOut, SEV-related fault and side-channel work, among others) **[E]** | Shows that TEE guarantees are conditional | Every QAI attestation claim must be documented as *conditional on vendor trust and the absence of unpatched TEE vulnerabilities* |
 
@@ -81,7 +81,7 @@ Every QAI document uses these labels:
 | in-toto (Torres-Arias et al., USENIX Security 2019), SLSA **[S]** | Signed supply-chain step attestations and provenance predicates | Strong conceptual prior art: an Execution Statement is structurally similar to an in-toto link/provenance statement for a *runtime* step |
 | Sigstore / Rekor (Newman et al., CCS 2022) **[S]** | Keyless signing and a public transparency log | Prior art for anti-equivocation |
 | Certificate Transparency (RFC 6962, RFC 9162) **[S]** | Append-only Merkle logs with inclusion and consistency proofs | Mechanism QAI can reuse for receipt logs |
-| IETF SCITT architecture, `draft-ietf-scitt-architecture` (Proposed Standard; sources report publication as RFC 9943 in 2026; confirm exact date) **[S]** *(verified 2026-11-29, partial)* | Signed statements registered on transparency services, receipts of inclusion | **Closest standards overlap with VCX evidence.** QAI evidence bundles should be registrable as SCITT signed statements rather than defining a competing transparency format. Note the terminology clash: SCITT "Receipt" means *proof of log inclusion*, not proof of execution. QAI must not overload the term |
+| IETF SCITT architecture, **RFC 9943** (Proposed Standard, June 2026; formerly `draft-ietf-scitt-architecture`), with COSE Receipts in RFC 9942 **[S]** *(verified 2026-11-29)* | Signed statements registered on transparency services, receipts of inclusion | **Closest standards overlap with VCX evidence.** QAI evidence bundles should be registrable as SCITT signed statements rather than defining a competing transparency format. Note the terminology clash: SCITT "Receipt" means *proof of log inclusion*, not proof of execution. QAI must not overload the term |
 
 **Gap:** SCITT and in-toto define *how to sign and log statements*. They do not define the semantics of *delegated execution agreements* or *what an execution statement proves*. That semantic layer is QAI's candidate contribution.
 
@@ -96,7 +96,7 @@ Every QAI document uses these labels:
 | Refereed delegation (Canetti, Riva, Rothblum, CCS 2011); Truebit (2017) **[E/S]** | Correct output if at least one executor is honest; disputes bisected to one step | Needs deterministic execution and a referee | **Directly relevant.** Natural strong tier for deterministic workloads |
 | Verde + RepOps (Gensyn, arXiv:2502.19405) **[S]** | Refereed delegation for ML using reproducible operators | Authors report around 60% overhead for 1B-parameter inference on A100 (authors' own evaluation) | Evidence that GPU reproducibility is achievable at a cost |
 | TOPLOC (Ong et al., ICML 2025) **[S]** | Probabilistic evidence that a claimed model/config produced the output, tolerant of GPU nondeterminism | Not exact. Security is statistical/heuristic | Evidence that *approximate* inference verification is a real category |
-| DiFR / Token-DiFR (2025), VeriLLM (2025) **[S]** | Statistical inference verification despite nondeterminism | Preprints. Authors' own evaluations | Same category. Shows the field is active and unsettled |
+| DiFR / Token-DiFR (Karvonen et al., arXiv:2511.20621, ICML 2026 poster), VeriLLM (2025 preprint) **[S]** | Statistical inference verification despite nondeterminism | Authors' own evaluations | Same category. Shows the field is active and unsettled |
 | BOINC redundant computing and validators (Anderson 2004) **[S]** | Agreement among k independent volunteers' results | Assumes non-collusion. Needs result comparison (fuzzy for floating point) | **Direct prior art** for redundancy-based assurance |
 | Reproducible builds; deterministic WebAssembly (e.g. Wasmtime NaN canonicalization, fuel metering) **[S]** | Bit-identical outputs across hosts | Constrains workloads (no ambient nondeterminism) | **Key enabler** for QAI's re-execution tier |
 
@@ -129,7 +129,7 @@ Every QAI document uses these labels:
 | Prior art | What it solves | Relevance |
 |---|---|---|
 | Model Context Protocol (MCP), JSON-RPC based **[S]** | Agent ↔ tool/context integration | Different layer: tool access, not cross-domain computational agreements. QAI could expose a node as an MCP server for agent clients |
-| Agent2Agent (A2A), now under Linux Foundation governance; Agent Cards for discovery **[S]** *(verified 2026-11-29, partial: details of the signing profile are unconfirmed)* | Agent ↔ agent task exchange and capability discovery | **Overlap with QAI Discovery and task submission.** A2A is about agent interoperability and has no execution-evidence semantics. QAI capability advertisements should be mappable to/from A2A Agent Cards rather than compete with them |
+| Agent2Agent (A2A), now under Linux Foundation governance; Agent Cards for discovery **[S]** *(verified 2026-11-29 from secondary sources: A2A v1.0, stable April 2026, signs Agent Cards with detached JWS over RFC 8785-canonicalized JSON; confirm field names against the official spec before mapping)* | Agent ↔ agent task exchange and capability discovery | **Overlap with QAI Discovery and task submission.** A2A is about agent interoperability and has no execution-evidence semantics. QAI capability advertisements should be mappable to/from A2A Agent Cards rather than compete with them |
 | FIPA ACL (late 1990s–2000s) **[S]** | Agent communication semantics | Historical prior art |
 
 **Gap:** agent protocols coordinate *who does what*. None that this review found specify *verifiable evidence of what was executed under which authority*. QAI could act as an evidence layer *beneath* A2A/MCP-style coordination. **[H]** That is likely a more adoptable position than a competing agent protocol.
@@ -158,7 +158,7 @@ Every QAI document uses these labels:
 |---|---|---|
 | FIPS 203 ML-KEM, FIPS 204 ML-DSA, FIPS 205 SLH-DSA (August 2024) **[S]** | Final | Evaluate as described below |
 | ML-DSA for JOSE/COSE, `draft-ietf-cose-dilithium` **[S]** *(verified 2026-11-29)* | IESG-approved as Proposed Standard, in RFC Editor processing as of the latest sources found. No RFC number confirmed | Use its COSE algorithm identifiers once final. Until then treat as provisional |
-| RustCrypto `ml-dsa` crate 0.1.x (pure Rust, FIPS 204) **[S]** *(verified 2026-11-29)* | Released. Audit status unconfirmed | Candidate for the optional PQ signature suite. Re-check audit status before any non-experimental use |
+| RustCrypto `ml-dsa` crate 0.1.x (pure Rust, FIPS 204) **[S]** *(verified 2026-11-29)* | Released (0.1.1). **Not independently audited**: its README carries a "never been independently audited" warning | Candidate for the optional PQ suite only. Not acceptable for non-experimental use until audited (ADR-0005) |
 | rustls hybrid X25519MLKEM768 **[S]** *(verified 2026-11-29)* | Enabled by default since rustls 0.23.27. Top priority only with `prefer-post-quantum` | **Adopt** for the QUIC channel via quinn+rustls. Gives hybrid PQ confidentiality without QAI-specific crypto |
 | QUIC (RFC 9000/9001) **[S]** | Mature | Initial transport adapter |
 | CBOR (RFC 8949, §4.2 deterministic encoding); CDDL (RFC 8610); CDE (`draft-ietf-cbor-cde`) and dCBOR (`draft-mcnally-deterministic-cbor`) **[S]** *(verified 2026-11-29: both still Internet-Drafts in sources found)* | RFC 8949 is final. CDE and dCBOR are drafts | Use RFC 8949 core deterministic encoding, aligned with CDE. Validate canonical form on decode |
@@ -179,6 +179,13 @@ Every QAI document uses these labels:
 > *There is no open, provider-neutral, blockchain-independent specification of an agreement-and-evidence format for delegated computation that (1) cryptographically binds authorization, workload, executor and result; (2) carries explicit, machine-verifiable assurance semantics stating what the evidence proves and under which assumptions; (3) is verifiable offline by third parties without contacting or trusting a coordinator; and (4) applies uniformly across executor classes with different verifiability: deterministic classical, nondeterministic AI/GPU and stochastic quantum. There is also little systematic, reproducible measurement of which assurance level is achievable at what cost for each executor class.*
 
 What is **not** the gap and must not be claimed: new identity, new cryptography, new transport, new negotiation paradigm, new attestation, new transparency log, or quantum networking.
+
+**Narrowed on 2026-11-29** by the [VCX novelty review](../reviews/0002-vcx-novelty-review.md). Two pieces of prior art cover parts of point (2):
+
+- RATS AR4SI (`draft-ietf-rats-ar4si`) already splits a Verifier's appraisal into a **trustworthiness vector**, though only for attesters, not for delegated executions.
+- SLSA Verification Summary Attestations already carry a **signed verifier result**, though as a binary policy outcome about artifacts.
+
+The defensible claim is therefore narrower: an evidence-semantics model for *delegated execution* that extends these ideas (per-claim results, mandatory not-established claims with assumptions, applicability by determinism class), plus formal and empirical evaluation. Whether even this is more than a profile of SCITT + in-toto + EAR is to be settled by experiment X8 ([research agenda](../../docs/research-agenda.md)).
 
 ## 14. References (abridged; full BibTeX in [`references.bib`](references.bib))
 
@@ -211,4 +218,5 @@ What is **not** the gap and must not be claimed: new identity, new cryptography,
 - Gensyn. Verde: Verification via Refereed Delegation for ML Programs. arXiv:2502.19405.
 - Wehner, S., Elkouss, D., Hanson, R. Quantum internet: A vision for the road ahead. Science 362 (2018).
 - Wootters, W., Zurek, W. A single quantum cannot be cloned. Nature 299 (1982).
-- IETF drafts (status as of 2026-11-29): draft-ietf-scitt-architecture, draft-ietf-wimse-arch-08, draft-fossati-seat-early-attestation, draft-ietf-cose-dilithium, draft-ietf-cbor-cde, draft-mcnally-deterministic-cbor.
+- RFC 9943 (SCITT architecture, June 2026); RFC 9942 (COSE Receipts).
+- IETF drafts (status as of 2026-11-29): draft-ietf-wimse-arch-08, draft-fossati-seat-early-attestation, draft-ietf-cose-dilithium, draft-ietf-cbor-cde, draft-mcnally-deterministic-cbor.

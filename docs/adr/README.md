@@ -29,6 +29,15 @@ These ADRs were split out of [architecture §15](../architecture.md#15-initial-a
 | [0014](0014-offline-verifier.md) | Offline verifier as a separate crate with no network dependencies | Proposed |
 | [0015](0015-rename-qnp-to-qxp.md) | Rename the protocol from "QNP" to QXP (QAI Exchange Protocol) | Accepted |
 | [0016](0016-cpu-ai-inference.md) | Alpha AI inference on CPU with a deterministic runtime; GPU deferred | Proposed |
+| [0017](0017-closed-signed-objects.md) | Signed VCX objects are closed per schema version | Proposed |
+| [0018](0018-no-state-for-unauthenticated-offers.md) | Unauthenticated offers create no executor state | Proposed |
+| [0019](0019-absent-limits.md) | An absent limit means the executor's configured maximum, never unlimited | Proposed |
+| [0020](0020-single-redundancy-source.md) | State redundancy only as a claim requirement | Proposed |
+| [0021](0021-requester-fixed-seed.md) | Seeded-stochastic workloads use a requester-fixed seed | Proposed |
+| [0022](0022-credentials-at-claimed-time.md) | Credentials are evaluated at the signer's claimed time | Proposed |
+| [0023](0023-node-key-tls-reuse.md) | Node key may sign both TLS handshakes and COSE objects (pending symbolic analysis) | Proposed |
+| [0024](0024-consumed-id-retention.md) | Consumed agreement-ids are retained until validity end plus skew; records may be garbage-collected | Proposed |
+| [0025](0025-artifact-mismatch-handling.md) | On workload-digest mismatch, consume the agreement and emit a Failed statement | Proposed |
 
 ## Template
 
