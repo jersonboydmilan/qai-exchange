@@ -6,14 +6,24 @@
 #   expected  ClaimIsProof and nine reachability properties: each MUST be violated
 #   mutants   V1-V7: each removes one guard; each MUST be caught
 # Usage: TLA2TOOLS=/path/to/tla2tools.jar research/formal-models/check_vcx.sh [main|honest|honest-safety|expected|mutants|all]
+# Optional: TLC_HEAP=10g sets the Java heap (-Xmx). The honest liveness run needs it:
+#   with the default heap (1/4 of RAM; 3.6 GB on a 16 GB machine) it spends most of its time in GC.
+# Optional: TLC_OPTS="-lncheck final" passes extra TLC options; "-lncheck final" checks liveness
+#   once at the end instead of periodically, which saves hours on the honest liveness run.
+#   Resuming from a checkpoint needs the original run's -fp and fails if the liveness graph
+#   was written after the checkpoint (seen 2026-11-30); a fresh run is the reliable path.
+# Optional: KEEP_WORK=1 keeps the temporary work dir, including TLC checkpoints, so a long run
+#   can be resumed with: java -Xmx10g -cp tla2tools.jar tlc2.TLC -recover <meta-dir>/<run-id> -config <cfg> vcx.tla
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 jar="${TLA2TOOLS:?set TLA2TOOLS to the path of tla2tools.jar}"
 java="${JAVA:-java}"
 what="${1:-all}"
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
-tlc() { "$java" -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -metadir "$work/meta-$RANDOM$RANDOM" "$@"; }
+heap=(); [[ -n "${TLC_HEAP:-}" ]] && heap=("-Xmx$TLC_HEAP")
+read -r -a opts <<< "${TLC_OPTS:-}"
+if [[ -n "${KEEP_WORK:-}" ]]; then echo "work dir (kept): $work" >&2; else trap 'rm -rf "$work"' EXIT; fi
+tlc() { "$java" ${heap[@]+"${heap[@]}"} -XX:+UseParallelGC -cp "$jar" tlc2.TLC ${opts[@]+"${opts[@]}"} -workers auto -metadir "$work/meta-$RANDOM$RANDOM" "$@"; }
 verdict() { grep -oE "Invariant [A-Za-z0-9]+ is violated|Temporal properties were violated|No error has been found|Error: .*" "$1" | head -1; }
 stats() { grep -E "distinct states found, 0 states left|depth of the complete|^Finished in" "$1" | sed 's/^/      /'; }
 cd "$here"

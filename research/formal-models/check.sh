@@ -10,9 +10,11 @@ here="$(cd "$(dirname "$0")" && pwd)"
 jar="${TLA2TOOLS:?set TLA2TOOLS to the path of tla2tools.jar}"
 java="${JAVA:-java}"
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+heap=(); [[ -n "${TLC_HEAP:-}" ]] && heap=("-Xmx$TLC_HEAP")
+read -r -a opts <<< "${TLC_OPTS:-}"
+if [[ -n "${KEEP_WORK:-}" ]]; then echo "work dir (kept): $work" >&2; else trap 'rm -rf "$work"' EXIT; fi
 
-tlc() { "$java" -cp "$jar" tlc2.TLC -workers auto -metadir "$work/meta-$RANDOM" "$@"; }
+tlc() { "$java" ${heap[@]+"${heap[@]}"} -cp "$jar" tlc2.TLC ${opts[@]+"${opts[@]}"} -workers auto -metadir "$work/meta-$RANDOM" "$@"; }
 verdict() { grep -oE "Invariant [A-Za-z0-9]+ is violated|Temporal properties were violated|No error has been found" "$1" | head -1; }
 
 cd "$here"

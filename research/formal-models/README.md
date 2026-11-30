@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft v0.1, Phase 1 |
 | Date | 2026-11-29 |
-| Model-check status | `lifecycle.tla` and `vcx.tla` **checked 2026-11-29/30** with TLC 2.19 (rev 5a47802), OpenJDK 27.0.1.1. Results below. One long run (all-honest liveness) had not finished when written |
+| Model-check status | `lifecycle.tla` and `vcx.tla` **checked 2026-11-29/30** with TLC 2.19 (rev 5a47802), OpenJDK 27.0.1.1. Results below. All runs finished |
 
 ## `lifecycle.tla`: execution lifecycle (TLA+)
 
@@ -137,7 +137,7 @@ Cryptography is symbolic: only `e` can produce a statement "by `e`", and only th
 |---|---|---|
 | `vcx.cfg` (e2 malicious): 8 safety + 2 liveness | No error | **No error.** 6,635,136 distinct states, depth 28, 20 min 30 s |
 | `check_vcx.sh honest-safety`: 8 safety, all honest | No error | **No error.** 14,811,264 distinct states, depth 32, 8 min 50 s |
-| `vcx_honest.cfg`: safety + liveness, all honest | No error | **Not finished at time of writing; no result claimed** |
+| `vcx_honest.cfg`: safety + liveness, all honest | No error | **No error.** 130,453,188 generated, 14,811,264 distinct, depth 32; liveness over 88,867,584 behaviour-graph nodes; 2 h 28 min (2026-11-30, `TLC_HEAP=10g TLC_OPTS="-lncheck final"`). Fingerprint-collision estimate 9.3E-5 (optimistic). A first attempt on the default 3.6 GB heap was stopped after 4 h 17 min because the JVM spent ~68% of its time in full GC |
 | `ClaimIsProof`, e2 malicious | Violated | Violated |
 | `ClaimIsProof`, all honest | No error | No error |
 | 9 reachability properties | Violated | All 9 violated |

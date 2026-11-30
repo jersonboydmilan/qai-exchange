@@ -51,7 +51,7 @@ Bounds: 2 executors, 2 agreements, clock 0..2 (validity [0, 1]), at most 1 crash
 |---|---|---|
 | `vcx.cfg`, executor e2 **malicious** | 8 safety invariants + 2 liveness properties | **No error.** 69,592,452 states generated, 6,635,136 distinct, depth 28, 20 min 30 s |
 | All executors honest, safety only | 8 safety invariants | **No error.** 130,453,188 generated, 14,811,264 distinct, depth 32, 8 min 50 s |
-| `vcx_honest.cfg`, all honest, safety + liveness | 8 safety + 2 liveness | **Not finished when this report was written.** The run was still in progress; no result is claimed. Liveness *is* checked in the malicious configuration above |
+| `vcx_honest.cfg`, all honest, safety + liveness | 8 safety + 2 liveness | **No error.** 130,453,188 generated, 14,811,264 distinct, depth 32; liveness over 88,867,584 behaviour-graph nodes; 2 h 28 min (2026-11-30, `TLC_HEAP=10g TLC_OPTS="-lncheck final"`). Fingerprint-collision estimate 9.3E-5 (optimistic). A first attempt on the default 3.6 GB heap was stopped after 4 h 17 min because the JVM spent ~68% of its time in full GC |
 | `ClaimIsProof`, e2 malicious | Expected violation | **Violated**, as expected (§6) |
 | `ClaimIsProof`, all honest | Full honest state space | **No error** |
 | 9 reachability properties | Expected violations | **All 9 violated**: every scenario in §4 actually occurs |
@@ -142,5 +142,5 @@ TLA2TOOLS=/path/to/tla2tools.jar research/formal-models/check.sh
 ```
 
 ```bash
-TLA2TOOLS=/path/to/tla2tools.jar research/formal-models/check_vcx.sh all
+TLA2TOOLS=/path/to/tla2tools.jar TLC_HEAP=10g research/formal-models/check_vcx.sh all
 ```
