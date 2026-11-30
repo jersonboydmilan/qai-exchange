@@ -1,0 +1,80 @@
+{
+ "ear_status": "warning",
+ "ear_verifier_id": {
+  "build": "x8-synthetic",
+  "developer": "qai://lab-a.example/verifier/v1"
+ },
+ "eat_profile": "tag:ietf.org,2026:rats/ear#04",
+ "iat": 1795911060,
+ "submods": {
+  "execution": {
+   "ear_appraisal_policy_ids": [
+    "https://qai.example/vcx/policy/v0"
+   ],
+   "ear_status": "warning",
+   "https://qai.example/ear/vcx-claims/v0": [
+    {
+     "assumptions": [
+      "signature-scheme-security",
+      "trust-anchor-correctness",
+      "revocation-freshness"
+     ],
+     "claim": "INTEGRITY",
+     "reason": "all signatures verify; all subjects match delivered artifacts",
+     "status": "established"
+    },
+    {
+     "assumptions": [
+      "grantor-keys-uncompromised",
+      "clock-skew-within-bound"
+     ],
+     "claim": "AUTHORIZED",
+     "reason": "dual-signed agreement; grants cover it (B3); window respected",
+     "status": "established"
+    },
+    {
+     "assumptions": [
+      "executor-key-uncompromised"
+     ],
+     "claim": "CLAIMED-EXECUTION",
+     "reason": "statement bound to agreement (B1, B2); by agreed executor",
+     "status": "established"
+    },
+    {
+     "assumptions": [
+      "vendor-root-of-trust",
+      "no-exploitable-tee-flaw",
+      "reference-values-correct"
+     ],
+     "claim": "ATTESTED-ENVIRONMENT",
+     "reason": "EAR affirming; evidence nonce commits to the statement (B4)",
+     "status": "established"
+    },
+    {
+     "assumptions": [],
+     "claim": "REPRODUCED",
+     "reason": "2 identical outputs across 1 trust domains; 2/2 required",
+     "status": "not-established"
+    },
+    {
+     "assumptions": [],
+     "claim": "OUTPUT-CHECKED",
+     "reason": "not required and no evidence present",
+     "status": "not-applicable"
+    },
+    {
+     "assumptions": [],
+     "claim": "STATISTICALLY-CONSISTENT",
+     "reason": "not required and no evidence present",
+     "status": "not-applicable"
+    },
+    {
+     "assumptions": [],
+     "claim": "PROVEN",
+     "reason": "not required and no evidence present",
+     "status": "not-applicable"
+    }
+   ]
+  }
+ }
+}

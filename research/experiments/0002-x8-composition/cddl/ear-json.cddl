@@ -1,0 +1,49 @@
+; EAR claims-set, JSON serialisation only.
+; Transcribed from draft-ietf-rats-ear-04, Appendix A (Collated CDDL), taking the JSON branch of
+; every eat.JC<J, C> / ar4si.JC<J, C> choice. The CMW raw-evidence and topology claims are omitted
+; (X8 does not use them). ar4si.non-empty<> is checked by x8.py, because the `cddl` tool does not
+; support `.within`. Any difference from the draft is a transcription error: see the X8 README.
+
+EAR = {
+  "eat_profile" => "tag:ietf.org,2026:rats/ear#04",
+  ? "ear_status" => trustworthiness-tier,
+  "iat" => int,
+  ? "exp" => int,
+  "ear_verifier_id" => verifier-id,
+  "submods" => {+ text => EAR-appraisal},
+  ? "eat_nonce" => nonce-type,
+  * $$ear-extension
+}
+
+EAR-appraisal = {
+  ? "eat_profile" => text,
+  "ear_status" => trustworthiness-tier,
+  ? "ear_trustworthiness_vector" => trustworthiness-vector,
+  ? "ear_appraisal_policy_ids" => [+ text],
+  ? "eat_nonce" => nonce-type,
+  ? "ear_attester_claims" => {+ text => any},
+  ? "ear_verifier_claims" => {+ text => any},
+  * $$ear-appraisal-extension
+}
+
+verifier-id = {
+  "developer" => text,
+  "build" => text,
+}
+
+nonce-type = tstr .size (8 .. 88)
+
+trustworthiness-tier = "none" / "affirming" / "warning" / "contraindicated"
+
+trustworthiness-vector = {
+  ? "instance-identity" => trustworthiness-claim,
+  ? "configuration" => trustworthiness-claim,
+  ? "executables" => trustworthiness-claim,
+  ? "file-system" => trustworthiness-claim,
+  ? "hardware" => trustworthiness-claim,
+  ? "runtime-opaque" => trustworthiness-claim,
+  ? "storage-opaque" => trustworthiness-claim,
+  ? "sourced-data" => trustworthiness-claim,
+}
+
+trustworthiness-claim = -128 .. 127

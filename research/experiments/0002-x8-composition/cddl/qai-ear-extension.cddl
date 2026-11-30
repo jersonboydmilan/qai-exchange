@@ -1,0 +1,15 @@
+; X8 profile extension: a VCX Verification Report carried as an EAR appraisal extension.
+; Plugs into the $$ear-appraisal-extension socket of draft-ietf-rats-ear-04 (Section 4).
+; This is a QAI-specific structure: X8 records that a profile needs it.
+
+$$ear-appraisal-extension //= (
+  "https://qai.example/ear/vcx-claims/v0" => [8*8 vcx-claim]
+)
+
+vcx-claim = {
+  "claim" => "INTEGRITY" / "AUTHORIZED" / "CLAIMED-EXECUTION" / "ATTESTED-ENVIRONMENT" /
+             "REPRODUCED" / "OUTPUT-CHECKED" / "STATISTICALLY-CONSISTENT" / "PROVEN",
+  "status" => "established" / "not-established" / "failed" / "not-applicable",
+  "assumptions" => [* text],
+  ? "reason" => text,
+}

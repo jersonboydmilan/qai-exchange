@@ -1,0 +1,1289 @@
+{
+ "cases": [
+  {
+   "case": "base-W",
+   "matches_prediction": true,
+   "observed": [],
+   "predicted": [],
+   "target": null,
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "established",
+     "EAR affirming; evidence nonce commits to the statement (B4)"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "established",
+     "statement bound to agreement (B1, B2); by agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "established",
+     "2 identical outputs across 2 trust domains"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": true,
+   "what": "valid MTD bundle: deterministic Wasm, reproduced by an independent domain, attested"
+  },
+  {
+   "case": "base-Q",
+   "matches_prediction": true,
+   "observed": [],
+   "predicted": [],
+   "target": null,
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "not-established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "not-established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "established",
+     "statement bound to agreement (B1, B2); by agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": true,
+   "what": "valid MTD bundle: seeded OpenQASM circuit on a simulator"
+  },
+  {
+   "case": "A01-forged-requester-signature",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "AUTHORIZED",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "not-established",
+     "integrity failed"
+    ],
+    "AUTHORIZED": [
+     "not-established",
+     "integrity failed"
+    ],
+    "CLAIMED-EXECUTION": [
+     "not-established",
+     "integrity failed"
+    ],
+    "INTEGRITY": [
+     "failed",
+     "a signature does not verify under the trust anchors"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-established",
+     "integrity failed"
+    ],
+    "PROVEN": [
+     "not-established",
+     "integrity failed"
+    ],
+    "REPRODUCED": [
+     "not-established",
+     "integrity failed"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-established",
+     "integrity failed"
+    ]
+   },
+   "v1_met": false,
+   "what": "agreement carries a forged requester signature next to a valid executor signature"
+  },
+  {
+   "case": "A02-missing-countersignature",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "AUTHORIZED",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "established",
+     "EAR affirming; evidence nonce commits to the statement (B4)"
+    ],
+    "AUTHORIZED": [
+     "failed",
+     "agreement not signed by both requester and executor"
+    ],
+    "CLAIMED-EXECUTION": [
+     "established",
+     "statement bound to agreement (B1, B2); by agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "established",
+     "2 identical outputs across 2 trust domains"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "agreement signed by the requester only"
+  },
+  {
+   "case": "A03-started-after-expiry",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "AUTHORIZED",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "established",
+     "EAR affirming; evidence nonce commits to the statement (B4)"
+    ],
+    "AUTHORIZED": [
+     "failed",
+     "execution started outside the agreement validity window"
+    ],
+    "CLAIMED-EXECUTION": [
+     "established",
+     "statement bound to agreement (B1, B2); by agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "established",
+     "2 identical outputs across 2 trust domains"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "execution started after exp"
+  },
+  {
+   "case": "A04-substituted-workload",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "CLAIMED-EXECUTION",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "not-established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": false,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "not-established",
+     "attestation not bound to the statement; contributes no claim (B4)"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "failed",
+     "loaded workload differs from the agreed workload (B2)"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "not-established",
+     "1 identical outputs across 1 trust domains; 2/2 required"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "executor loaded a different module than agreed"
+  },
+  {
+   "case": "A05-replayed-agreement",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "CLAIMED-EXECUTION",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "not-established",
+     "attestation not bound to the statement; contributes no claim (B4)"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "failed",
+     "more than one statement for one agreement (B5)"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "not-established",
+     "1 identical outputs across 1 trust domains; 2/2 required"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "one agreement executed twice"
+  },
+  {
+   "case": "A06-tampered-output",
+   "matches_prediction": true,
+   "observed": [
+    "V0",
+    "V1"
+   ],
+   "predicted": [
+    "V0",
+    "V1"
+   ],
+   "target": "INTEGRITY",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "not-established",
+    "AUTHORIZED": "not-established",
+    "CLAIMED-EXECUTION": "not-established",
+    "INTEGRITY": "failed",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "not-established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": false,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "not-established",
+     "integrity failed"
+    ],
+    "AUTHORIZED": [
+     "not-established",
+     "integrity failed"
+    ],
+    "CLAIMED-EXECUTION": [
+     "not-established",
+     "integrity failed"
+    ],
+    "INTEGRITY": [
+     "failed",
+     "delivered output differs from the output digest in the bound statement"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-established",
+     "integrity failed"
+    ],
+    "PROVEN": [
+     "not-established",
+     "integrity failed"
+    ],
+    "REPRODUCED": [
+     "not-established",
+     "integrity failed"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-established",
+     "integrity failed"
+    ]
+   },
+   "v1_met": false,
+   "what": "delivered output differs from the signed subject"
+  },
+  {
+   "case": "A07-missing-grant",
+   "matches_prediction": false,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V0",
+    "V1"
+   ],
+   "target": "AUTHORIZED",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "established",
+     "EAR affirming; evidence nonce commits to the statement (B4)"
+    ],
+    "AUTHORIZED": [
+     "failed",
+     "grant referenced by the agreement is missing (B3)"
+    ],
+    "CLAIMED-EXECUTION": [
+     "established",
+     "statement bound to agreement (B1, B2); by agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "established",
+     "2 identical outputs across 2 trust domains"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "grant absent from the bundle"
+  },
+  {
+   "case": "A08-grant-for-other-executor",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "AUTHORIZED",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "established",
+     "EAR affirming; evidence nonce commits to the statement (B4)"
+    ],
+    "AUTHORIZED": [
+     "failed",
+     "grant does not cover this requester and executor (B3)"
+    ],
+    "CLAIMED-EXECUTION": [
+     "established",
+     "statement bound to agreement (B1, B2); by agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "established",
+     "2 identical outputs across 2 trust domains"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "grant names a different executor"
+  },
+  {
+   "case": "A09-transplanted-statement",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "CLAIMED-EXECUTION",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "not-established",
+     "attestation not bound to the statement; contributes no claim (B4)"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "failed",
+     "no statement bound to this agreement hash (B1)"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "not-established",
+     "1 identical outputs across 1 trust domains; 2/2 required"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "statement produced for agreement X presented with agreement Y"
+  },
+  {
+   "case": "A10-unbound-attestation",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "ATTESTED-ENVIRONMENT",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "not-established",
+     "attestation not bound to the statement; contributes no claim (B4)"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "established",
+     "statement bound to agreement (B1, B2); by agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "established",
+     "2 identical outputs across 2 trust domains"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": true,
+   "what": "attestation result whose evidence nonce does not commit to the statement"
+  },
+  {
+   "case": "A11-reproduced-nondeterministic",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "REPRODUCED",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "established",
+     "EAR affirming; evidence nonce commits to the statement (B4)"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "established",
+     "statement bound to agreement (B1, B2); by agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "not-applicable",
+     "determinism class nondeterministic: re-execution does not apply"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "REPRODUCED for a workload declared nondeterministic"
+  },
+  {
+   "case": "A12-reproduction-same-domain",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "REPRODUCED",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "established",
+     "EAR affirming; evidence nonce commits to the statement (B4)"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "established",
+     "statement bound to agreement (B1, B2); by agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "not-established",
+     "2 identical outputs across 1 trust domains; 2/2 required"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "reproduction by a second node of the same trust domain"
+  },
+  {
+   "case": "A13-simulator-mislabelled",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "CLAIMED-EXECUTION",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "not-established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "not-established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "failed",
+     "backend kind label differs from the agreed backend (simulator labelling)"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "simulator run labelled as quantum hardware"
+  },
+  {
+   "case": "A14-seed-substituted",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "CLAIMED-EXECUTION",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "not-established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "not-established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "failed",
+     "seed differs from the requester-fixed seed (ADR-0021)"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "seeded workload run with a seed other than the requester-fixed seed"
+  },
+  {
+   "case": "A16-malicious-wrong-output",
+   "matches_prediction": true,
+   "observed": [
+    "V0",
+    "V1"
+   ],
+   "predicted": [
+    "V0",
+    "V1"
+   ],
+   "target": "REPRODUCED",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "not-established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": false,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "established",
+     "EAR affirming; evidence nonce commits to the statement (B4)"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "established",
+     "statement bound to agreement (B1, B2); by agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "failed",
+     "reproductions disagree: 2 distinct outputs over 2 statements"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "malicious executor reports a wrong output; an independent reproduction disagrees"
+  },
+  {
+   "case": "A17-malicious-unrun-completed",
+   "matches_prediction": true,
+   "observed": [],
+   "predicted": [],
+   "target": "CLAIMED-EXECUTION",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "not-established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "not-established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "established",
+     "statement bound to agreement (B1, B2); by agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": true,
+   "what": "malicious executor signs a completed statement for a job it never ran"
+  },
+  {
+   "case": "A18-statement-by-wrong-executor",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "CLAIMED-EXECUTION",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "not-established",
+     "attestation not bound to the statement; contributes no claim (B4)"
+    ],
+    "AUTHORIZED": [
+     "established",
+     "dual-signed agreement; grants cover it (B3); window respected"
+    ],
+    "CLAIMED-EXECUTION": [
+     "failed",
+     "statement not signed by the agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "not-established",
+     "1 identical outputs across 1 trust domains; 2/2 required"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "statement signed by an authenticated executor that is not party to the agreement"
+  },
+  {
+   "case": "A19-grant-wrong-workload-type",
+   "matches_prediction": true,
+   "observed": [
+    "V1"
+   ],
+   "predicted": [
+    "V1"
+   ],
+   "target": "AUTHORIZED",
+   "v0": {
+    "ATTESTED-ENVIRONMENT": "not-established",
+    "AUTHORIZED": "established",
+    "CLAIMED-EXECUTION": "established",
+    "INTEGRITY": "established",
+    "OUTPUT-CHECKED": "not-established",
+    "PROVEN": "not-established",
+    "REPRODUCED": "not-established",
+    "STATISTICALLY-CONSISTENT": "not-established"
+   },
+   "v0_met": true,
+   "v1": {
+    "ATTESTED-ENVIRONMENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "AUTHORIZED": [
+     "failed",
+     "grant does not cover this workload type or operation (B3)"
+    ],
+    "CLAIMED-EXECUTION": [
+     "established",
+     "statement bound to agreement (B1, B2); by agreed executor"
+    ],
+    "INTEGRITY": [
+     "established",
+     "all signatures verify; all subjects match delivered artifacts"
+    ],
+    "OUTPUT-CHECKED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "PROVEN": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "REPRODUCED": [
+     "not-applicable",
+     "not required and no evidence present"
+    ],
+    "STATISTICALLY-CONSISTENT": [
+     "not-applicable",
+     "not required and no evidence present"
+    ]
+   },
+   "v1_met": false,
+   "what": "grant covers Wasm only; agreement is for an OpenQASM circuit"
+  }
+ ],
+ "encodings": [
+  {
+   "assumptions_recovered": false,
+   "case": "base-W",
+   "format": "vsa",
+   "of": 8,
+   "schema_valid": true,
+   "statuses_recovered": 5
+  },
+  {
+   "assumptions_recovered": false,
+   "case": "base-W",
+   "format": "svr",
+   "of": 8,
+   "schema_valid": true,
+   "statuses_recovered": 5
+  },
+  {
+   "assumptions_recovered": false,
+   "case": "base-W",
+   "format": "test-result",
+   "of": 8,
+   "schema_valid": true,
+   "statuses_recovered": 5
+  },
+  {
+   "assumptions_recovered": true,
+   "case": "base-W",
+   "format": "ear",
+   "of": 8,
+   "schema_valid": "cddl (run.sh)",
+   "statuses_recovered": 8
+  },
+  {
+   "assumptions_recovered": false,
+   "case": "base-Q",
+   "format": "vsa",
+   "of": 8,
+   "schema_valid": true,
+   "statuses_recovered": 3
+  },
+  {
+   "assumptions_recovered": false,
+   "case": "base-Q",
+   "format": "svr",
+   "of": 8,
+   "schema_valid": true,
+   "statuses_recovered": 3
+  },
+  {
+   "assumptions_recovered": false,
+   "case": "base-Q",
+   "format": "test-result",
+   "of": 8,
+   "schema_valid": true,
+   "statuses_recovered": 3
+  },
+  {
+   "assumptions_recovered": true,
+   "case": "base-Q",
+   "format": "ear",
+   "of": 8,
+   "schema_valid": "cddl (run.sh)",
+   "statuses_recovered": 8
+  },
+  {
+   "assumptions_recovered": false,
+   "case": "A12-reproduction-same-domain",
+   "format": "vsa",
+   "of": 8,
+   "schema_valid": true,
+   "statuses_recovered": 0
+  },
+  {
+   "assumptions_recovered": false,
+   "case": "A12-reproduction-same-domain",
+   "format": "svr",
+   "of": 8,
+   "schema_valid": true,
+   "statuses_recovered": 4
+  },
+  {
+   "assumptions_recovered": false,
+   "case": "A12-reproduction-same-domain",
+   "format": "test-result",
+   "of": 8,
+   "schema_valid": true,
+   "statuses_recovered": 5
+  },
+  {
+   "assumptions_recovered": true,
+   "case": "A12-reproduction-same-domain",
+   "format": "ear",
+   "of": 8,
+   "schema_valid": "cddl (run.sh)",
+   "statuses_recovered": 8
+  },
+  {
+   "assumptions_recovered": false,
+   "case": "A16-malicious-wrong-output",
+   "format": "vsa",
+   "of": 8,
+   "schema_valid": true,
+   "statuses_recovered": 0
+  },
+  {
+   "assumptions_recovered": false,
+   "case": "A16-malicious-wrong-output",
+   "format": "svr",
+   "of": 8,
+   "schema_valid": true,
+   "statuses_recovered": 4
+  },
+  {
+   "assumptions_recovered": false,
+   "case": "A16-malicious-wrong-output",
+   "format": "test-result",
+   "of": 8,
+   "schema_valid": true,
+   "statuses_recovered": 5
+  },
+  {
+   "assumptions_recovered": true,
+   "case": "A16-malicious-wrong-output",
+   "format": "ear",
+   "of": 8,
+   "schema_valid": "cddl (run.sh)",
+   "statuses_recovered": 8
+  }
+ ],
+ "harness_failures": [],
+ "scitt_signature_verifies": true
+}

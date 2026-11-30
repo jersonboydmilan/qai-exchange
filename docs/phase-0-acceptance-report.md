@@ -18,10 +18,10 @@ All results below come from checks that were **executed** on 2026-11-29 and 2026
 | Gap statement and novelty reviewed by an external reviewer | **Not met** | Self-review only ([novelty review](../research/reviews/0002-vcx-novelty-review.md)) |
 | Every [S] citation re-verified; "verify" items resolved | **Met** | 0 "verify" markers remain in the bibliography or prior-art review. A2A signing details rest on secondary sources |
 | Requirements FR/NFR accepted or amended | **Not met** | Needs reviewer sign-off |
-| ADRs written as files, Accepted or Rejected | **Partly met** | 25 ADRs written; only ADR-0015 Accepted. Acceptance needs a reviewer other than the author |
+| ADRs written as files, Accepted or Rejected | **Partly met** | 26 ADRs written; only ADR-0015 Accepted. Acceptance needs a reviewer other than the author |
 | Lifecycle and system models model-checked, bounds recorded | **Met** (bounded) | §3 |
 | CDDL validated against examples and reviewed | **Met** | §2, [CDDL review](../research/reviews/0001-cddl-review.md) |
-| Composition test X8 run, or novelty narrowed | **Not met** | Gap statement narrowed; X8 not run |
+| Composition test X8 run, or novelty narrowed | **Met** (author-run) | [X8](../research/experiments/0002-x8-composition/README.md) run 2026-11-30: VCX is a profile. All MTD objects fit in-toto/SLSA, EAR and SCITT extension points; stock verification detects 2 of 18 attack cases, the VCX rules 17; per-claim reporting needs an EAR extension. Novelty narrowed accordingly |
 | This report reviewed independently | **Not met** | |
 
 ## 2. Schema validation results
@@ -108,7 +108,7 @@ Bounds: 2 executors, 2 agreements, clock 0..2 (validity [0, 1]), at most 1 crash
 
 | Risk | Severity | Status |
 |---|---|---|
-| **Novelty may reduce to a profile** of SCITT + in-toto/SLSA + RATS EAR/AR4SI | High (for the research claim) | X8 not run |
+| **Novelty reduces to a profile** of SCITT + in-toto/SLSA + RATS EAR/AR4SI | High (for the research claim) | **Confirmed by X8** (author-run). Claims narrowed to the rule set and evaluation; representation choice open ([ADR-0026](adr/0026-vcx-as-profile.md)) |
 | Backdating with a compromised key undetected in Alpha (T32) | High | Documented; Beta mitigation |
 | Canonical encoding depends entirely on the decoder | High | Negative vectors exist; no decoder exists |
 | Coordinator censorship and equivocation undetected without transparency logs | Medium | Documented (H8) |
@@ -121,9 +121,9 @@ Bounds: 2 executors, 2 agreements, clock 0..2 (validity [0, 1]), at most 1 crash
 ## 9. Recommendations
 
 1. **Do not start Phase 1 or any implementation yet.**
-2. **Commission an independent technical review** (distributed systems and security) of: the architecture, the threat model, the two TLA+ models and their bounds, this report, and ADRs 0017–0025.
-3. **Run experiment X8** (composition test) before any public novelty claim.
-4. **Founder decisions needed:** the naming conflict (§7); D4 and D5 can wait for Phase 1.
+2. **Commission an independent technical review** (distributed systems and security) of: the architecture, the threat model, the two TLA+ models and their bounds, this report, ADRs 0017–0026, and experiment X8 (in particular whether its stock verifier V0 is a fair reading of the standards).
+3. **Describe VCX as a profile** of in-toto/SLSA, RATS EAR/AR4SI and SCITT in all public text, as X8 found. Decide ADR-0026 (native objects, profile, or both) before Phase 1 is approved.
+4. **Founder decisions needed:** ADR-0026 after review; D4 and D5 can wait for Phase 1. (The naming conflict in §7 was resolved on 2026-11-30: QXP stands.)
 5. **Before Phase 2:** write the symbolic model (Tamarin or ProVerif) for HELLO, transcript binding, offer/accept and statements; it is the only planned check of ADR-0023 and INV-3.
 6. **Extend the models** if the reviewer asks: three executors, longer clocks, clock skew, delegation chains.
 
@@ -143,4 +143,8 @@ TLA2TOOLS=/path/to/tla2tools.jar research/formal-models/check.sh
 
 ```bash
 TLA2TOOLS=/path/to/tla2tools.jar TLC_HEAP=10g research/formal-models/check_vcx.sh all
+```
+
+```bash
+research/experiments/0002-x8-composition/run.sh
 ```
