@@ -11,6 +11,8 @@
 
 **VCX is mostly a profile and integration of existing standards. It is not a new paradigm.** Its plausible contribution is narrow: an **evidence-semantics model for delegated execution** (which claims a bundle establishes, under which assumptions, for which determinism class), applied uniformly to CPU, AI and simulated-quantum workloads, together with **formal and empirical evidence** that the binding structure resists the attacks it claims to resist.
 
+**Update 2026-11-30:** [experiment X8](../experiments/0002-x8-composition/README.md) confirms that VCX is a profile at the level of structure (§6). What remains is the rule set and its evaluation.
+
 Even that is weaker than the Phase 0 documents suggested. Two pieces of prior art found during this review cover parts of it (§3): RATS AR4SI trustworthiness vectors and SLSA Verification Summary Attestations.
 
 ## 2. Comparison by area
@@ -72,8 +74,18 @@ A VSA (`https://slsa.dev/verification_summary/v1`) is a signed statement that a 
 
 This experiment should run before any claim of novelty appears in a paper or public README.
 
+**Result (2026-11-30, author-run, not independent):** [experiment X8](../experiments/0002-x8-composition/README.md). **Nothing material is missing at the level of structure, so VCX is a profile.**
+
+- **Structure:** every MTD object fits an existing envelope and predicate (SCAI, SLSA Provenance, EAR, SCITT). Every binding and applicability rule can be expressed through extension points and checked over the composed bundle.
+- **Rules:** stock verification detects 2 of 18 attack cases, while the VCX rules detect 17. Neither detects a malicious executor's signed claim for an unrun job, which reproduces `ClaimIsProof`.
+- **Per-claim reporting:** this is the only structural gap. VSA, SVR and test-result lose statuses and all assumptions. An EAR appraisal extension carries all eight claims with their assumptions, with two semantic stretches.
+- **New prior art:** VSA's `SLSA_BUILD_REPRODUCED` and in-toto SCAI.
+
+The remaining candidate contribution is the rule set and its evaluation, not a format or mechanism. The representation choice is open ([ADR-0026](../../docs/adr/0026-vcx-as-profile.md)).
+
 ## 7. Recommendation
 
 1. Rewrite the gap statement ([prior-art review §13](../literature-review/prior-art-review.md#13-consolidated-gap-statement)) to cite AR4SI and SLSA VSA and to narrow the claim to evidence semantics plus evaluation.
 2. Add experiment X8 to the research agenda before Phase 2.
 3. Keep "VCX" as a working name for the profile, not as a claimed invention.
+4. (Added 2026-11-30, after X8.) Describe VCX publicly as a profile of in-toto/SLSA, RATS EAR/AR4SI and SCITT; cite SCAI and VSA `SLSA_BUILD_REPRODUCED`.

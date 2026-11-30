@@ -1,0 +1,31 @@
+{
+ "_type": "https://in-toto.io/Statement/v1",
+ "predicate": {
+  "policy": {
+   "digest": {
+    "sha256": "9fbe8067d2da25c983413afa6e7d05e85cfd8712deff7b5a57f56bd336ffa6c4"
+   },
+   "uri": "https://qai.example/vcx/policy/v0"
+  },
+  "resourceUri": "urn:qai:output:c104540017a5af69ec9ba451f992873d8629638c3a9a2974a8c3e6fb82c4afd1",
+  "timeVerified": "2026-11-29T00:11:00Z",
+  "verificationResult": "PASSED",
+  "verifiedLevels": [
+   "QAI_INTEGRITY",
+   "QAI_AUTHORIZED",
+   "QAI_CLAIMED_EXECUTION"
+  ],
+  "verifier": {
+   "id": "qai://lab-a.example/verifier/v1"
+  }
+ },
+ "predicateType": "https://slsa.dev/verification_summary/v1",
+ "subject": [
+  {
+   "digest": {
+    "sha256": "c104540017a5af69ec9ba451f992873d8629638c3a9a2974a8c3e6fb82c4afd1"
+   },
+   "name": "output"
+  }
+ ]
+}

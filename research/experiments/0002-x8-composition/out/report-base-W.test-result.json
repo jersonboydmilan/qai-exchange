@@ -1,0 +1,32 @@
+{
+ "_type": "https://in-toto.io/Statement/v1",
+ "predicate": {
+  "configuration": [
+   {
+    "digest": {
+     "sha256": "9fbe8067d2da25c983413afa6e7d05e85cfd8712deff7b5a57f56bd336ffa6c4"
+    },
+    "uri": "https://qai.example/vcx/policy/v0"
+   }
+  ],
+  "failedTests": [],
+  "passedTests": [
+   "INTEGRITY",
+   "AUTHORIZED",
+   "CLAIMED-EXECUTION",
+   "ATTESTED-ENVIRONMENT",
+   "REPRODUCED"
+  ],
+  "result": "PASSED",
+  "warnedTests": []
+ },
+ "predicateType": "https://in-toto.io/attestation/test-result/v0.1",
+ "subject": [
+  {
+   "digest": {
+    "sha256": "1bbfc850d5c9b49c8ded486d3e414b2926d8ed0ca5e18311edac17877062084c"
+   },
+   "name": "output"
+  }
+ ]
+}

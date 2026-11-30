@@ -27,7 +27,7 @@ These are the strongest objections, stated as a hostile reviewer would put them,
 | N5 | "Verifiable compute networks already exist (iExec, Gensyn, Truebit, Golem)." | **Partially.** They exist, and are mostly coupled to blockchains/tokens or to one verification method. QAI's differentiator is neutrality across verification methods and independence from any ledger. |
 | N6 | "'Quantum–AI Internet' is marketing. Nothing here is quantum networking." | **Correct for Alpha.** See [limitations](limitations.md). The quantum contribution is a compute-service abstraction with honest evidence, plus a future interface boundary. The project dropped "Quantum–AI Internet" as its tagline for this reason ([ROADMAP](../ROADMAP.md) D2). |
 
-**Conclusion [P]:** QAI's novelty claim is limited to the **assurance model, the binding structure, cross-class uniformity, and the empirical evaluation**. Everything else is integration of prior art. That is acceptable. Integration with rigorous semantics and a reference implementation is how many durable Internet standards started.
+**Conclusion [P]:** QAI's novelty claim is limited to the **assurance model, the binding structure, cross-class uniformity, and the empirical evaluation**. Everything else is integration of prior art. **Narrowed 2026-11-30 by [experiment X8](../research/experiments/0002-x8-composition/README.md):** the binding *structure* can be expressed with in-toto/SLSA, EAR and SCITT, so VCX is a profile of those standards. What remains is the **rule set** (binding, applicability and reporting rules), cross-class uniformity and the evaluation. That is acceptable. Integration with rigorous semantics and a reference implementation is how many durable Internet standards started.
 
 ## 3. Feasibility challenges
 
@@ -90,7 +90,7 @@ Models live in `research/formal-models/`. A model only verifies what it encodes.
 | X5 | Adversarial AI orchestrator | H7 | Fuzzer, violation report |
 | X6 | Quantum distribution-substitution detection | H9 | Simulation notebooks, power curves |
 | X7 | Coordinator compromise scenarios | H8 | Scenario corpus |
-| X8 | **Composition test:** express MTD bundles using only SCITT Signed Statements, in-toto/SLSA predicates and RATS EAR/AR4SI results; list what cannot be expressed or checked ([novelty review §6](../research/reviews/0002-vcx-novelty-review.md#6-test-that-would-settle-novelty)) | Novelty (all) | Gap list; decides whether VCX is a profile or a contribution |
+| X8 | **Composition test:** express MTD bundles using only SCITT Signed Statements, in-toto/SLSA predicates and RATS EAR/AR4SI results; list what cannot be expressed or checked ([novelty review §6](../research/reviews/0002-vcx-novelty-review.md#6-test-that-would-settle-novelty)) | Novelty (all) | Gap list; decides whether VCX is a profile or a contribution. **Run 2026-11-30: VCX is a profile.** Structure fits existing standards; stock verification detects 2 of 18 attack cases, the VCX rules 17 ([X8 report](../research/experiments/0002-x8-composition/README.md)) |
 
 **Reporting rules:** publish raw data and harnesses. Report negative results. Never extrapolate beyond the measured configuration. Never report a number that was not measured.
 

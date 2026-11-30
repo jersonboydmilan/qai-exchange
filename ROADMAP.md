@@ -60,7 +60,7 @@ From Phase 3 on, CI MUST run:
 | [`research/literature-review/references.bib`](research/literature-review/references.bib): entries marked "verify" still need checking | 🟦 |
 | [`docs/adr/0001…0016`](docs/adr/README.md) as individual files (0015 Accepted, others Proposed) | 🟦 |
 | [`docs/terminology.md`](docs/terminology.md) (RATS/SCITT-aligned glossary) | 🟦 |
-| [ADRs 0017–0025](docs/adr/README.md): decisions found by the formal and architectural review | 🟦 Proposed |
+| [ADRs 0017–0026](docs/adr/README.md): decisions found by the formal and architectural review and by X8 | 🟦 Proposed |
 | [TLA+ models](research/formal-models/README.md): `lifecycle.tla` and adversarial `vcx.tla`, model-checked | 🟦 |
 | [CDDL review](research/reviews/0001-cddl-review.md), [VCX novelty review](research/reviews/0002-vcx-novelty-review.md), [security architecture review](research/reviews/0003-security-architecture-review.md) | 🟦 |
 | [Phase 0 acceptance report](docs/phase-0-acceptance-report.md) | 🟦 |
@@ -70,10 +70,10 @@ From Phase 3 on, CI MUST run:
 - [ ] Gap statement and novelty assessment reviewed by at least one external reviewer with distributed-systems or security background.
 - [x] Every [S] citation re-verified with a link. Items marked "verify" resolved (2026-11-29; A2A signing details rest on secondary sources).
 - [ ] Requirements FR/NFR accepted or amended.
-- [ ] ADRs 0001–0025 written as files with status *Accepted* or *Rejected*. (Written; only 0015 is Accepted. The rest need review by someone other than the author.)
+- [ ] ADRs 0001–0026 written as files with status *Accepted* or *Rejected*. (Written; only 0015 is Accepted. The rest need review by someone other than the author.)
 - [x] Lifecycle and adversarial system models model-checked, with results and bounds recorded (2026-11-29).
 - [x] CDDL schemas validated against examples and reviewed for encoding, boundaries, versioning and ambiguity (2026-11-29).
-- [ ] Composition test X8 run, or the novelty claim narrowed to a profile ([novelty review §6](research/reviews/0002-vcx-novelty-review.md#6-test-that-would-settle-novelty)).
+- [x] Composition test X8 run, or the novelty claim narrowed to a profile ([novelty review §6](research/reviews/0002-vcx-novelty-review.md#6-test-that-would-settle-novelty)). (Run 2026-11-30: VCX is a profile; [X8 report](research/experiments/0002-x8-composition/README.md). Author-run, not independent.)
 - [ ] Phase 0 acceptance report reviewed by an independent technical reviewer.
 
 ## Phase 1: Formal Architecture ⬜ (drafts exist; not approved)
@@ -88,6 +88,7 @@ From Phase 3 on, CI MUST run:
 | CDDL for entities, capability grants, Workload Descriptor, VEA, Execution Statement, Evidence Bundle, Verification Report: [`spec/cddl/`](spec/cddl/) with 18 valid and 12 invalid examples | 🟨 drafted, **not yet validated** (no CDDL tool installed) |
 | Lifecycle state machine in TLA+: [`research/formal-models/lifecycle.tla`](research/formal-models/lifecycle.tla) with INV-1, INV-2 (safety and liveness) | 🟨 written, **not yet model-checked** (no JDK or TLC installed) |
 | [H1 desk-check](research/experiments/0001-h1-desk-check.md) | 🟦 done on paper: holds after four schema changes, with one stated exception |
+| [X8 composition test](research/experiments/0002-x8-composition/README.md) | 🟦 run 2026-11-30: VCX is a profile of in-toto/SLSA, EAR and SCITT; the rule set is what it adds |
 | [Threat model v0.2](docs/threat-model.md) (T31–T34, precise INV-1/INV-2) | 🟨 drafted |
 | [`docs/terminology.md`](docs/terminology.md) v0.2 | 🟨 drafted |
 | D4 policy-engine spike (Cedar vs. native), per [ADR-0008](docs/adr/0008-policy-engine.md) | ⬜ not started (needs crate downloads) |
