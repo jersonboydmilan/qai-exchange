@@ -173,7 +173,7 @@ From Phase 3 on, CI MUST run:
 - [ ] External security review of `qai-codec`, `qai-protocol` and `qai-verifier` scheduled or completed, with findings published.
 - [ ] `docs/limitations.md` matches actual behavior at release.
 - [ ] No document claims an unimplemented capability.
-- [ ] Legal review of D3 licensing completed, and its outcome recorded. LICENSE files present before the first public push.
+- [ ] Legal review of D3 licensing completed, and its outcome recorded. LICENSE files present before the first public push. (Not met as written: the repository went public on 2026-11-29 without them. `LICENSE` (Apache-2.0), `LICENSE-CC-BY-4.0` and `NOTICE` were added on 2026-11-30 at the founder's instruction. The legal review is still pending.)
 
 ---
 
@@ -190,7 +190,7 @@ From Phase 3 on, CI MUST run:
 |---|---|---|---|
 | **D1** | Protocol name | Keep "QNP" (collides with Kozlowski et al. 2020) / **QXP** / other | ✅ **Decided 2026-11-29: QXP (QAI Exchange Protocol).** Recorded as ADR-0015. Trademark clearance pending |
 | **D2** | Project positioning | "Quantum–AI Internet" with disclaimer / "open computational exchange for classical, AI and quantum services" | ✅ **Decided 2026-11-29:** keep QAI brand; tagline "an open computational exchange for classical, AI and quantum services"; "Quantum–AI Internet" dropped; disclaimer from vision §4 kept |
-| **D3** | Licensing | Apache-2.0 code + CC BY 4.0 specs (legal review) | ✅ **Decided 2026-11-29, conditional on legal review:** Apache-2.0 for code, CC BY 4.0 for specifications. Questions for the review: dual-licensing code snippets and CDDL in specs under Apache-2.0, and DCO vs. CLA |
+| **D3** | Licensing | Apache-2.0 code + CC BY 4.0 specs (legal review) | ✅ **Decided 2026-11-29, conditional on legal review:** Apache-2.0 for code, CC BY 4.0 for specifications. Questions for the review: dual-licensing code snippets and CDDL in specs under Apache-2.0, and DCO vs. CLA. **Licence files added 2026-11-30, ahead of the review** ([`NOTICE`](NOTICE)); snippets in documents provisionally dual-licensed |
 | D4 | Policy engine | Cedar / native | Spike both in Phase 1. Decide by ADR-0008 |
 | D5 | Simulator | In-tree / existing crate | Decide by correctness evidence (ADR-0007) |
 | D6 | A2A mapping timing | Alpha / Beta | Beta (focus) |
