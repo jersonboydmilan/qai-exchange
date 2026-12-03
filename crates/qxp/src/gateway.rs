@@ -410,7 +410,8 @@ async function refresh(){
   const b=el("a",null,"browse");b.href="/qxp/"+r.addr+"/";b.target="_blank";const c=el("a",null,r.contact?"rename":"add contact");c.href="#";c.onclick=e=>{e.preventDefault();nameIt(r.addr)};li.append(a," · ",b," · ",c);return li});
  fill("links",st.links,l=>{const li=el("li");li.append(el("div",null,who(l.contact,l.name)+" via "+l.remote),el("div","m",l.peer));return li});
  fill("sent",s.outbox.slice().reverse(),o=>{const li=el("li");li.append(el("div",null,o.text),el("div","m","to "+o.to+" · "+when(o.time_ms)+" · "),);
-  li.lastChild.append(el("span",o.delivered?"ok":"",o.delivered?"delivered ✓":"pending"));return li});
+  const t=o.status==="delivered"?"delivered ✓":o.status==="expired"?"expired, not delivered":"pending, sent "+o.sends+"×";
+  li.lastChild.append(el("span",o.status==="delivered"?"ok":"",t));return li});
  const cs=await api("contacts");
  fill("contacts",cs,c=>{const li=el("li");li.append(el("div",null,c.name+" ✓"),el("div","m",c.addr));
   const a=el("a",null,"rename / remove");a.href="#";a.onclick=e=>{e.preventDefault();nameIt(c.addr)};li.append(a);return li});

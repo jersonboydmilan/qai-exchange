@@ -9,7 +9,7 @@ Scope: `crates/qxp` 0.1.x, the overlay prototype from [ADR-0027](adr/0027-offlin
 | Asset | Where it lives |
 |---|---|
 | Identity secret keys (Ed25519 + X25519) | `~/.qxp/identity.key` (mode 0600) and process memory |
-| Message content | End-to-end ciphertext on the wire and in relay queues; plaintext in `inbox.jsonl` on the recipient |
+| Message content | End-to-end ciphertext on the wire and in relay queues; plaintext in `inbox.jsonl` on the recipient and `outbox.json` on the sender (both mode 0600) |
 | Who talks to whom (metadata) | Visible to relays; hidden on links from passive observers |
 | Routing state (who is reachable through which link) | Memory of every node |
 | Availability of the node and its gateway | Running process |
@@ -51,7 +51,7 @@ STRIDE category in brackets: **S**poofing, **T**ampering, **R**epudiation, **I**
 | T14 [D] | A5 floods the directory with fresh identities | Per-link budget of 10 new identities/s (burst 1000); one announce per origin per 250 ms; directory capped at 10,000 | `adversarial::rogue_node_cannot_flood_the_directory` (5000 Sybil announces) | A patient attacker, or one with many links, can still fill the 10,000 slots and crowd out real nodes. **No Sybil resistance** |
 | T15 [D] | A5 spams your inbox | `--contacts-only` drops text from addresses not in your contacts, sends no receipt, and counts it | `adversarial::contacts_only_drops_strangers` | Off by default. Spam still costs bandwidth and decryption. Site requests are served to anyone |
 | T16 [D/E] | A3 crashes the node or corrupts memory with malformed input | Bounds-checked decoders, length limits on every field, `#![forbid(unsafe_code)]` in the crate | `adversarial::decoders_never_panic_on_hostile_input` (100k random inputs + 20k mutations) | Random fuzzing, not coverage-guided. Dependencies (`snow`, `*-dalek`, `tokio`) contain `unsafe` |
-| T17 [D] | A3 fills relay queues | Store-and-forward capped at 4096 packets / 64 MiB / 24 h | `overlay::store_and_forward_while_recipient_offline` | An attacker can fill the queue and push out real queued packets |
+| T17 [D] | A3 fills relay queues | Store-and-forward capped at 4096 packets / 64 MiB / 24 h, on disk as well as in memory. `queue.bin` is size-checked and decoded with the bounded wire decoder before use. Senders retry in rounds until a receipt arrives or the message expires (7 days), so a pushed-out packet is sent again | `overlay::store_and_forward_while_recipient_offline`; `persistence::*`; `node::tests::queue_file_decoder_survives_damage` | An attacker can fill the queue and push out real queued packets; recovery costs retries and delay. Relays keep others' ciphertext and metadata on disk (mode 0600) for up to 24 h |
 | T18 [S] | User trusts a self-chosen `--name` | Names shown as "unverified" unless you set a petname with `qxp contact`; petnames shown with ✓ | Gateway UI; `/api/contacts` | Users can still be fooled on first contact. Confirm addresses out of band |
 | T19 [E] | A6 web page drives the local gateway (CSRF, DNS rebinding) | Loopback bind; `Host` header must be loopback; `X-QXP-Token` required on every API call; 64-connection cap | `overlay::gateway_security_and_browsing` | Any process running as your user can read `gateway.json` and use the token |
 | T20 [E] | A4 serves a hostile site page | CSP `sandbox` (no scripts, no same-origin), `default-src 'self'`, `form-action 'none'`; traversal-safe file serving | `overlay::gateway_security_and_browsing`, `site::serves_and_confines` | Relies on the browser enforcing CSP. HTML and CSS can still mislead (phishing-style content) |
@@ -74,6 +74,7 @@ STRIDE category in brackets: **S**poofing, **T**ampering, **R**epudiation, **I**
 
 - 2026-12-03: First version, written with link encryption, abuse limits and contacts-only mode.
 - 2026-12-03: T11 updated and T24 added for hash-chain hop counts and receipt-driven multipath (ADR-0029).
+- 2026-12-03: T17 updated: queue and outbox persisted, sender retries until receipt or expiry (ROADMAP O9).
 - 2026-12-03: T26 added: reproducible release binaries with checksums and provenance attestations (ROADMAP O8).
 - 2026-12-03: T25 added: discovery now sends per-interface beacons (found by the O7 run) and caps discovery dials at 8.
 - 2026-12-03: T22 in practice: the new CI audit flagged RUSTSEC-2026-0620 (`curve25519-dalek` 4.1.3, AVX-512 scalar multiplication bug). Fixed by moving to `ed25519-dalek` and `x25519-dalek` 3.0, which use the patched `curve25519-dalek` 5.1.

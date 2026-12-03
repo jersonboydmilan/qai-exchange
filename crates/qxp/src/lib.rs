@@ -24,4 +24,4 @@ pub mod site;
 pub mod wire;
 
 pub use identity::Address;
-pub use node::{Config, Node};
+pub use node::{now_ms, Config, Delivery, Node, OutboxItem};

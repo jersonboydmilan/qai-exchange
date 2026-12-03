@@ -68,6 +68,8 @@ enum Cmd {
     Status,
     /// Show received messages.
     Inbox,
+    /// Show sent messages and whether each was delivered.
+    Outbox,
     /// Send an end-to-end encrypted message.
     Send { to: String, text: Vec<String> },
     /// Fetch a file from a node's site: ADDRESS[/path].
@@ -192,11 +194,39 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
+        Cmd::Outbox => {
+            let v = api(&dir, "GET", "/api/status", None)?;
+            let items = v["outbox"].as_array().cloned().unwrap_or_default();
+            if items.is_empty() {
+                println!("(no sent messages)");
+            }
+            let now = qxp::now_ms();
+            for m in items {
+                let sends = m["sends"].as_u64().unwrap_or(0);
+                let state = match m["status"].as_str().unwrap_or("?") {
+                    "delivered" => "delivered".to_string(),
+                    "expired" => format!("expired after {sends} sends, not delivered"),
+                    _ => {
+                        let left = m["expires_ms"].as_u64().unwrap_or(0).saturating_sub(now);
+                        format!(
+                            "pending, sent {sends} times, retried for {}h more",
+                            left / 3_600_000
+                        )
+                    }
+                };
+                println!("to {} [{state}]", m["to"].as_str().unwrap_or("?"));
+                println!("  {}", m["text"].as_str().unwrap_or(""));
+            }
+            Ok(())
+        }
         Cmd::Send { to, text } => {
             let to: Address = to.parse()?;
             let body = serde_json::json!({ "to": to.to_string(), "text": text.join(" ") });
             let v = api(&dir, "POST", "/api/send", Some(body))?;
-            println!("queued message {}", v["msg_id"].as_str().unwrap_or("?"));
+            println!(
+                "sent message {} (retried until delivered or 7 days pass; see `qxp outbox`)",
+                v["msg_id"].as_str().unwrap_or("?")
+            );
             Ok(())
         }
         Cmd::Get { target, output } => {
@@ -408,8 +438,8 @@ fn print_status(v: &serde_json::Value) {
         );
     }
     println!(
-        "known identities: {}   queued packets: {}",
-        s["known"], s["queued"]
+        "known identities: {}   queued packets: {}   sent messages awaiting receipt: {}",
+        s["known"], s["queued"], s["outbox_pending"]
     );
     for d in s["discovery"].as_array().into_iter().flatten() {
         println!("discovery: {}", d.as_str().unwrap_or("?"));

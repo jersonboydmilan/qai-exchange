@@ -29,7 +29,7 @@ Release binaries for Linux, macOS and Windows will be on the releases page, with
 
 Then open http://127.0.0.1:4280/ for your inbox, the send box, the nodes you can reach and a site browser. On a LAN, nodes find each other automatically; elsewhere, add `--peer HOST:4242`. Put files in `~/.qxp/site/` to publish a website that others open at `http://127.0.0.1:4280/qxp/<your-address>/`.
 
-Tests (31: unit, multi-node integration over loopback, and adversarial tests: eavesdropper, tampering relay, garbage peer, connection flood, Sybil flood, blackhole relay, fuzzed decoders, and a two-node field test):
+Tests (37: unit, multi-node integration over loopback, and adversarial tests: eavesdropper, tampering relay, garbage peer, connection flood, Sybil flood, blackhole relay, fuzzed decoders, restarts and expiry, and a two-node field test):
 
 ```bash
 cargo test
@@ -39,7 +39,7 @@ cargo test
 - It hides content from everyone and metadata from link observers, but relays still see who talks to whom. No anonymity.
 - A malicious relay is routed around only if another honest path exists; retries add delay.
 - No independent security review. What is defended, and what is not: [overlay threat model](docs/overlay-threat-model.md).
-- Queued messages are lost on restart.
+- Messages to a node that stays offline more than 7 days expire undelivered.
 - LAN discovery is verified only between Linux hosts on virtual LANs with no internet ([O7 report](research/experiments/0003-o7-lan-field-test/README.md)). A run on two real machines is still to do: `qxp fieldtest` records one.
 
 Full list: [limitations §8](docs/limitations.md#8-qxp-overlay-prototype). Plan: [ROADMAP Track O](ROADMAP.md#track-o-qxp-overlay-network--prototype-running).

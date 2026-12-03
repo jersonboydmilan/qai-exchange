@@ -90,7 +90,15 @@ qxp send m7zv7hvu3g6l3qlgvyasmvkzeq "hello from alice"
 qxp inbox
 ```
 
-The message is encrypted for the recipient's key. Relays cannot read it. If there is currently no path to the recipient, the message waits at the last node that has a path toward them, and goes out when a path appears. The sender's web app shows **delivered ✓** once the recipient's receipt comes back.
+The message is encrypted for the recipient's key. Relays cannot read it.
+
+If there is no path to the recipient yet, the message waits at the last node that has a path toward them, and goes out when a path appears. Your node also keeps trying on its own until the recipient's receipt comes back. It retries straight away when a route appears, and otherwise at growing intervals, at most 30 minutes apart. Waiting messages survive restarts of your node and of relays.
+
+```bash
+qxp outbox
+```
+
+This shows each sent message as **delivered**, **pending** (with how many times it was sent), or **expired**. A message expires when no receipt arrives within 7 days. The web app shows the same states.
 
 ## 5. Publish a website
 
@@ -117,6 +125,7 @@ Sites are static: HTML, CSS, images, text and PDF, up to 768 KiB per file. Scrip
 | `qxp status` | Show links, reachable nodes and queued packets |
 | `qxp send ADDRESS TEXT...` | Send an encrypted message |
 | `qxp inbox` | List received messages |
+| `qxp outbox` | List sent messages: delivered, pending or expired |
 | `qxp get ADDRESS[/path] [-o FILE]` | Fetch a file from a node's site |
 | `qxp connect HOST:PORT` | Link to another node now |
 | `qxp contacts` | List your contacts |
@@ -132,6 +141,8 @@ Use `--data DIR` (or set `QXP_HOME`) to run several nodes on one machine. Give e
 |---|---|
 | `identity.key` | Your secret keys (mode 0600). Back it up; losing it means losing your address |
 | `inbox.jsonl` | Received messages, one JSON object per line |
+| `outbox.json` | Messages you sent, in plain text, with their delivery state (mode 0600) |
+| `queue.bin` | Encrypted packets waiting for a route, yours and other nodes' (mode 0600) |
 | `directory.json` | Public keys and names of nodes you have seen |
 | `contacts.json` | Your contacts: addresses and the names you gave them |
 | `gateway.json` | Port and access token of the running node's local gateway (mode 0600) |

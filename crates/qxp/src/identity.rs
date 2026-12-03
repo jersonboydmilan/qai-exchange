@@ -205,6 +205,8 @@ pub fn write_private(path: &Path, data: &[u8]) -> Result<()> {
         .open(path)
         .with_context(|| format!("creating {}", path.display()))?;
     f.write_all(data)?;
+    // On disk before any rename makes it the live file.
+    f.sync_all()?;
     Ok(())
 }
 

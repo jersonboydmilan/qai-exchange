@@ -16,6 +16,14 @@
 //! path. A request that arrives twice tells the answering node its previous
 //! answer was probably lost, so it marks its own next hop the same way.
 //! Receipts go out over the two best paths.
+//!
+//! Delivery across outages (ROADMAP O9): a text message stays in the
+//! outbox as `pending` until its receipt arrives or it expires
+//! (`Config::message_ttl`). After a round of `MAX_SENDS` sends without a
+//! receipt, the sender waits (4 × `ack_timeout`, doubling, at most
+//! `REDELIVER_MAX`) and starts another round; a new route to the recipient
+//! starts one at once. The outbox (`outbox.json`) and the store-and-forward
+//! queue (`queue.bin`) are written to disk, so both survive a restart.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Write as _;
@@ -74,6 +82,16 @@ const MAX_INFLIGHT: usize = 4096;
 const MAX_PENALTIES: usize = 4096;
 /// Paths that carry receipts (`Ack`), so one bad relay cannot hide delivery.
 const RECEIPT_PATHS: usize = 2;
+/// Default for `Config::message_ttl`.
+pub const MESSAGE_TTL: Duration = Duration::from_secs(7 * 24 * 3600);
+/// Longest wait between redelivery rounds of one message.
+const REDELIVER_MAX: Duration = Duration::from_secs(30 * 60);
+/// Sent messages kept in the outbox; the oldest finished ones go first.
+const OUTBOX_MAX: usize = 10_000;
+/// How often a changed outbox or queue is written to disk.
+const PERSIST_EVERY: Duration = Duration::from_secs(2);
+/// Header of `queue.bin`.
+const QUEUE_MAGIC: &[u8; 8] = b"QXPQUE1\n";
 
 /// Node configuration.
 #[derive(Clone, Debug)]
@@ -98,6 +116,8 @@ pub struct Config {
     pub contacts_only: bool,
     /// How long to wait for an end-to-end receipt before trying another path.
     pub ack_timeout: Duration,
+    /// How long an undelivered message keeps being retried before it expires.
+    pub message_ttl: Duration,
 }
 
 impl Config {
@@ -113,6 +133,7 @@ impl Config {
             verbose: false,
             contacts_only: false,
             ack_timeout: Duration::from_secs(15),
+            message_ttl: MESSAGE_TTL,
         }
     }
 }
@@ -132,14 +153,37 @@ pub struct InboxItem {
     pub text: String,
 }
 
-/// A sent text message and whether a delivery receipt came back.
-#[derive(Clone, Debug, Serialize)]
+/// Delivery state of a sent message.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Delivery {
+    /// No receipt yet; still being retried.
+    Pending,
+    /// The recipient's end-to-end receipt arrived.
+    Delivered,
+    /// No receipt before `expires_ms`; no longer retried.
+    Expired,
+}
+
+/// A sent text message and its delivery state. Kept in `outbox.json`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct OutboxItem {
     pub msg_id: String,
     pub to: Address,
     pub time_ms: u64,
     pub text: String,
+    /// Same as `status == Delivered` (kept for API users).
     pub delivered: bool,
+    pub status: Delivery,
+    /// Times the message has been sent, over all rounds.
+    pub sends: u32,
+    /// Retry rounds started (each is up to `MAX_SENDS` sends).
+    pub rounds: u32,
+    /// Earliest time the next round may start (unix ms; 0 = as soon as possible).
+    pub next_try_ms: u64,
+    /// The message stops being retried at this time (unix ms).
+    pub expires_ms: u64,
+    pub delivered_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -175,6 +219,8 @@ pub struct Status {
     pub contacts_only: bool,
     /// Messages dropped because the sender was not a contact.
     pub blocked: u64,
+    /// Sent messages still waiting for a receipt.
+    pub outbox_pending: usize,
     /// Interfaces LAN discovery beacons go out on, with any error.
     pub discovery: Vec<String>,
 }
@@ -331,6 +377,10 @@ struct State {
     replied: HashMap<(Address, [u8; 16]), Address>,
     /// Last discovery beacon round, per interface (for status).
     discovery: Vec<String>,
+    /// Changes not yet written to disk, counted so an older snapshot never
+    /// overwrites a newer one.
+    queue_gen: u64,
+    outbox_gen: u64,
 }
 
 struct Inner {
@@ -341,6 +391,8 @@ struct Inner {
     listen_port: u16,
     st: Mutex<State>,
     stopped: AtomicBool,
+    /// Generations of `queue.bin` and `outbox.json` last written. Held while writing.
+    written: Mutex<(u64, u64)>,
 }
 
 /// A running node. Dropping it stops all of its tasks.
@@ -369,6 +421,101 @@ fn hex(b: &[u8]) -> String {
 fn unhex32(s: &str) -> Option<[u8; 32]> {
     let v = data_encoding::HEXLOWER.decode(s.as_bytes()).ok()?;
     v.try_into().ok()
+}
+
+fn unhex16(s: &str) -> Option<[u8; 16]> {
+    let v = data_encoding::HEXLOWER.decode(s.as_bytes()).ok()?;
+    v.try_into().ok()
+}
+
+fn ms(d: Duration) -> u64 {
+    u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// The outbox entry for message id `token`, if any.
+fn outbox_item<'a>(st: &'a mut State, token: &[u8; 16]) -> Option<&'a mut OutboxItem> {
+    let id = hex(token);
+    st.outbox.iter_mut().rev().find(|o| o.msg_id == id)
+}
+
+/// Add a sent message, dropping the oldest finished one when full.
+fn push_outbox(st: &mut State, item: OutboxItem) {
+    if st.outbox.len() >= OUTBOX_MAX {
+        let i = st
+            .outbox
+            .iter()
+            .position(|o| o.status != Delivery::Pending)
+            .unwrap_or(0);
+        st.outbox.remove(i);
+    }
+    st.outbox.push(item);
+    st.outbox_gen += 1;
+}
+
+/// Add a packet to the store-and-forward queue, dropping the oldest when full.
+fn push_queue(st: &mut State, data: Data, at: Instant) {
+    let size = data.ct.len() + 100;
+    while !st.queue.is_empty()
+        && (st.queue.len() >= QUEUE_MAX_ITEMS || st.queue_bytes + size > QUEUE_MAX_BYTES)
+    {
+        if let Some(q) = st.queue.pop_front() {
+            st.queue_bytes -= q.data.ct.len() + 100;
+        }
+    }
+    st.queue_bytes += size;
+    st.queue.push_back(Queued { data, at });
+    st.queue_gen += 1;
+}
+
+/// `queue.bin`: `QUEUE_MAGIC`, then per packet the time it was queued (unix
+/// ms, u64 LE), the length of the encoded frame (u32 LE) and the frame.
+fn encode_queue(st: &State) -> Vec<u8> {
+    let now = now_ms();
+    let mut out = QUEUE_MAGIC.to_vec();
+    for q in &st.queue {
+        let at = now.saturating_sub(ms(q.at.elapsed()));
+        let f = Frame::Data(q.data.clone()).encode();
+        out.extend_from_slice(&at.to_le_bytes());
+        out.extend_from_slice(&(f.len() as u32).to_le_bytes());
+        out.extend_from_slice(&f);
+    }
+    out
+}
+
+/// Parse `queue.bin`, skipping packets older than `QUEUE_MAX_AGE` and
+/// stopping at the first malformed record. Returns packets and queue times.
+fn decode_queue(b: &[u8], now: u64) -> Vec<(Data, u64)> {
+    let mut v = vec![];
+    let Some(mut rest) = b.strip_prefix(QUEUE_MAGIC.as_slice()) else {
+        return v;
+    };
+    while rest.len() >= 12 {
+        let at = u64::from_le_bytes(rest[..8].try_into().unwrap());
+        let len = u32::from_le_bytes(rest[8..12].try_into().unwrap()) as usize;
+        rest = &rest[12..];
+        if len > rest.len() {
+            break;
+        }
+        let (f, r) = rest.split_at(len);
+        rest = r;
+        if now.saturating_sub(at) > ms(QUEUE_MAX_AGE) {
+            continue;
+        }
+        match Frame::decode(f) {
+            Ok(Frame::Data(d)) => v.push((d, at)),
+            _ => break,
+        }
+    }
+    v
+}
+
+/// Write `bytes` to `dir/name` (mode 0600) through a temporary file, so a
+/// crash leaves either the old or the new version.
+fn write_atomic(dir: &std::path::Path, name: &str, bytes: &[u8]) -> Result<()> {
+    let tmp = dir.join(format!("{name}.tmp"));
+    write_private(&tmp, bytes)?;
+    std::fs::rename(&tmp, dir.join(name))?;
+    Ok(())
 }
 
 fn truncate_name(s: &str) -> String {
@@ -415,6 +562,8 @@ impl Node {
         let mut st = State::default();
         load_known(&cfg.data_dir, &mut st);
         load_inbox(&cfg.data_dir, &mut st);
+        load_outbox(&cfg.data_dir, &mut st);
+        load_queue(&cfg.data_dir, &mut st);
         st.contacts = load_contacts(&cfg.data_dir);
 
         let inner = Arc::new(Inner {
@@ -428,6 +577,7 @@ impl Node {
             listen_port,
             st: Mutex::new(st),
             stopped: AtomicBool::new(false),
+            written: Mutex::new((0, 0)),
         });
         let node = Node {
             inner: inner.clone(),
@@ -437,6 +587,7 @@ impl Node {
         node.spawn(accept_loop(inner.clone(), listener));
         node.spawn(tick_loop(inner.clone()));
         node.spawn(retry_loop(inner.clone()));
+        node.spawn(persist_loop(inner.clone()));
         for p in inner.cfg.peers.clone() {
             node.spawn(dial_loop(inner.clone(), p));
         }
@@ -525,6 +676,11 @@ impl Node {
             queued: st.queue.len(),
             contacts_only: i.cfg.contacts_only,
             blocked: st.blocked,
+            outbox_pending: st
+                .outbox
+                .iter()
+                .filter(|o| o.status == Delivery::Pending)
+                .count(),
             discovery: st.discovery.clone(),
         }
     }
@@ -581,28 +737,44 @@ impl Node {
         );
         let msg_id = rand16();
         let time_ms = now_ms();
-        if *to == self.inner.addr {
-            self.inner
-                .store_inbox(&self.inner.id.public(), msg_id, time_ms, text);
-        } else {
-            self.inner.send_tracked(
-                to,
-                msg_id,
-                AppMsg::Text {
-                    msg_id,
-                    time_ms,
-                    text: text.to_string(),
-                },
-            )?;
-        }
+        let to_self = *to == self.inner.addr;
         let item = OutboxItem {
             msg_id: hex(&msg_id),
             to: *to,
             time_ms,
             text: text.to_string(),
-            delivered: *to == self.inner.addr,
+            delivered: to_self,
+            status: if to_self {
+                Delivery::Delivered
+            } else {
+                Delivery::Pending
+            },
+            sends: u32::from(!to_self),
+            rounds: u32::from(!to_self),
+            next_try_ms: time_ms.saturating_add(ms(self.inner.redeliver_wait(1))),
+            expires_ms: time_ms.saturating_add(ms(self.inner.cfg.message_ttl)),
+            delivered_ms: to_self.then_some(time_ms),
         };
-        self.inner.st.lock().unwrap().outbox.push(item);
+        // Recorded before sending, so a fast receipt always finds it.
+        push_outbox(&mut self.inner.st.lock().unwrap(), item);
+        if to_self {
+            self.inner
+                .store_inbox(&self.inner.id.public(), msg_id, time_ms, text);
+        } else if let Err(e) = self.inner.send_tracked(
+            to,
+            msg_id,
+            AppMsg::Text {
+                msg_id,
+                time_ms,
+                text: text.to_string(),
+            },
+        ) {
+            let mut st = self.inner.st.lock().unwrap();
+            let id = hex(&msg_id);
+            st.outbox.retain(|o| o.msg_id != id);
+            st.outbox_gen += 1;
+            return Err(e);
+        }
         Ok(hex(&msg_id))
     }
 
@@ -650,6 +822,8 @@ impl Node {
         }
         st.routes.clear();
         self.inner.save_known(&mut st);
+        drop(st);
+        self.inner.persist();
     }
 }
 
@@ -770,24 +944,13 @@ impl Inner {
     }
 
     fn enqueue(&self, st: &mut State, data: Data) {
-        let size = data.ct.len() + 100;
-        while !st.queue.is_empty()
-            && (st.queue.len() >= QUEUE_MAX_ITEMS || st.queue_bytes + size > QUEUE_MAX_BYTES)
-        {
-            if let Some(q) = st.queue.pop_front() {
-                st.queue_bytes -= q.data.ct.len() + 100;
-            }
-        }
-        st.queue_bytes += size;
-        st.queue.push_back(Queued {
-            data,
-            at: Instant::now(),
-        });
+        push_queue(st, data, Instant::now());
     }
 
     /// Send queued packets that now have a route (all destinations if `only` is `None`).
     fn flush_queue(&self, st: &mut State, only: Option<Address>) {
         let pending: Vec<Queued> = st.queue.drain(..).collect();
+        let before = pending.len();
         st.queue_bytes = 0;
         for q in pending {
             let expired = q.at.elapsed() > QUEUE_MAX_AGE;
@@ -815,6 +978,9 @@ impl Inner {
             st.queue_bytes += q.data.ct.len() + 100;
             st.queue.push_back(q);
         }
+        if st.queue.len() != before {
+            st.queue_gen += 1;
+        }
     }
 
     fn seal_for(&self, to: &Address, msg: &AppMsg) -> Result<Data> {
@@ -830,11 +996,24 @@ impl Inner {
     /// Send `msg` and track it until the receipt for `token` comes back,
     /// re-sending over other paths when it does not (see module docs).
     fn send_tracked(&self, to: &Address, token: [u8; 16], msg: AppMsg) -> Result<()> {
-        let data = self.seal_for(to, &msg)?;
         let mut st = self.st.lock().unwrap();
-        Self::mark_seen(&mut st, data.id);
+        self.track_locked(&mut st, to, token, msg)
+    }
+
+    fn track_locked(
+        &self,
+        st: &mut State,
+        to: &Address,
+        token: [u8; 16],
+        msg: AppMsg,
+    ) -> Result<()> {
+        let pubid = st.known.get(to).map(|k| k.id).ok_or_else(|| {
+            anyhow!("unknown address {to}: no announce from it has been seen yet")
+        })?;
+        let data = e2e::seal(&self.id, &pubid, rand16(), &msg)?;
+        Self::mark_seen(st, data.id);
         let pkt = data.id;
-        let peer = self.forward(&mut st, data, None);
+        let peer = self.forward(st, data, None);
         if st.inflight.len() >= MAX_INFLIGHT {
             let oldest = st
                 .inflight
@@ -842,7 +1021,7 @@ impl Inner {
                 .min_by_key(|(_, i)| i.created)
                 .map(|(t, _)| *t);
             if let Some(t) = oldest {
-                Self::forget(&mut st, &t);
+                Self::forget(st, &t);
             }
         }
         let now = Instant::now();
@@ -947,10 +1126,26 @@ impl Inner {
             let pubid = st.known.get(&dst).map(|k| k.id);
             let resealed = pubid.and_then(|id| e2e::seal(&self.id, &id, rand16(), &msg).ok());
             let (Some(data), true) = (resealed, sends < MAX_SENDS) else {
-                self.log(&format!(
-                    "giving up on a packet to {dst} after {sends} sends"
-                ));
                 Self::forget(&mut st, &t);
+                let wait = outbox_item(&mut st, &t)
+                    .filter(|o| o.status == Delivery::Pending)
+                    .map(|o| o.rounds)
+                    .map(|rounds| self.redeliver_wait(rounds));
+                match wait {
+                    Some(wait) => {
+                        if let Some(o) = outbox_item(&mut st, &t) {
+                            o.next_try_ms = now_ms().saturating_add(ms(wait));
+                        }
+                        st.outbox_gen += 1;
+                        self.log(&format!(
+                            "no receipt from {dst} after {sends} sends; next round in {}s",
+                            wait.as_secs()
+                        ));
+                    }
+                    None => self.log(&format!(
+                        "giving up on a packet to {dst} after {sends} sends"
+                    )),
+                }
                 continue;
             };
             st.pkt_token.remove(&old_pkt);
@@ -963,6 +1158,106 @@ impl Inner {
                 i.peer = peer;
                 i.sent = Instant::now();
                 i.sends += 1;
+            }
+            if let Some(o) = outbox_item(&mut st, &t) {
+                o.sends += 1;
+                st.outbox_gen += 1;
+            }
+        }
+        self.redeliver(&mut st);
+    }
+
+    /// Expire pending messages past their deadline, and start a new round of
+    /// sends for those whose wait is over and that are not being sent now.
+    fn redeliver(&self, st: &mut State) {
+        let now = now_ms();
+        let mut expired = vec![];
+        let mut due = vec![];
+        for o in st.outbox.iter().filter(|o| o.status == Delivery::Pending) {
+            let Some(tok) = unhex16(&o.msg_id) else {
+                continue;
+            };
+            if now >= o.expires_ms {
+                expired.push(tok);
+            } else if now >= o.next_try_ms && !st.inflight.contains_key(&tok) {
+                due.push(tok);
+            }
+        }
+        for tok in expired {
+            if let Some(i) = Self::forget(st, &tok) {
+                // Our own copy may still wait in the queue: drop it too.
+                st.queue.retain(|q| q.data.id != i.pkt);
+                st.queue_bytes = st.queue.iter().map(|q| q.data.ct.len() + 100).sum();
+                st.queue_gen += 1;
+            }
+            if let Some(o) = outbox_item(st, &tok) {
+                o.status = Delivery::Expired;
+                self.log(&format!(
+                    "message {} to {} expired after {} sends",
+                    o.msg_id, o.to, o.sends
+                ));
+            }
+            st.outbox_gen += 1;
+        }
+        for tok in due {
+            let Some(o) = outbox_item(st, &tok) else {
+                continue;
+            };
+            let (to, time_ms, text, rounds) = (o.to, o.time_ms, o.text.clone(), o.rounds);
+            let msg = AppMsg::Text {
+                msg_id: tok,
+                time_ms,
+                text,
+            };
+            let started = self.track_locked(st, &to, tok, msg).is_ok();
+            let rounds = rounds + u32::from(started);
+            let next = now.saturating_add(ms(self.redeliver_wait(rounds.max(1))));
+            if let Some(o) = outbox_item(st, &tok) {
+                o.rounds = rounds;
+                o.sends += u32::from(started);
+                o.next_try_ms = next;
+            }
+            st.outbox_gen += 1;
+            if started {
+                self.log(&format!("retrying message to {to} (round {rounds})"));
+            }
+        }
+    }
+
+    /// Wait before redelivery round `rounds + 1`: 4 × `ack_timeout`,
+    /// doubling each round, at most `REDELIVER_MAX`.
+    fn redeliver_wait(&self, rounds: u32) -> Duration {
+        let shift = rounds.saturating_sub(1).min(20);
+        (self.cfg.ack_timeout * 4)
+            .checked_mul(1 << shift)
+            .map_or(REDELIVER_MAX, |d| d.min(REDELIVER_MAX))
+    }
+
+    /// Write the queue and outbox if they changed since they were last written.
+    fn persist(&self) {
+        let written = *self.written.lock().unwrap();
+        let (queue, outbox) = {
+            let st = self.st.lock().unwrap();
+            let q = (st.queue_gen != written.0).then(|| (st.queue_gen, encode_queue(&st)));
+            let o = (st.outbox_gen != written.1)
+                .then(|| serde_json::to_vec_pretty(&st.outbox).ok())
+                .flatten()
+                .map(|j| (st.outbox_gen, j));
+            (q, o)
+        };
+        // Held while writing, so an older snapshot never replaces a newer one.
+        let mut w = self.written.lock().unwrap();
+        let dir = &self.cfg.data_dir;
+        if let Some((g, b)) = queue.filter(|(g, _)| *g > w.0) {
+            match write_atomic(dir, "queue.bin", &b) {
+                Ok(()) => w.0 = g,
+                Err(e) => self.log(&format!("could not save queue: {e}")),
+            }
+        }
+        if let Some((g, b)) = outbox.filter(|(g, _)| *g > w.1) {
+            match write_atomic(dir, "outbox.json", &b) {
+                Ok(()) => w.1 = g,
+                Err(e) => self.log(&format!("could not save outbox: {e}")),
             }
         }
     }
@@ -1083,6 +1378,19 @@ impl Inner {
         if new_route {
             self.log(&format!("route to {addr} ({}) at {} hops", a.name, a.hops));
             self.flush_queue(&mut st, Some(addr));
+            // Messages to `addr` waiting for their next round go now.
+            let mut woke = false;
+            for o in st
+                .outbox
+                .iter_mut()
+                .filter(|o| o.to == addr && o.status == Delivery::Pending && o.next_try_ms > 0)
+            {
+                o.next_try_ms = 0;
+                woke = true;
+            }
+            if woke {
+                st.outbox_gen += 1;
+            }
         }
         if !better {
             // Split horizon means our best next hop never hears this round's
@@ -1168,12 +1476,20 @@ impl Inner {
                 let id = hex(&msg_id);
                 let mut st = self.st.lock().unwrap();
                 Self::settle(&mut st, &msg_id, &from);
+                let mut changed = false;
                 for o in st
                     .outbox
                     .iter_mut()
-                    .filter(|o| o.msg_id == id && o.to == from)
+                    .filter(|o| o.msg_id == id && o.to == from && !o.delivered)
                 {
+                    // Also when it had expired: the receipt proves delivery.
                     o.delivered = true;
+                    o.status = Delivery::Delivered;
+                    o.delivered_ms = Some(now_ms());
+                    changed = true;
+                }
+                if changed {
+                    st.outbox_gen += 1;
                 }
             }
             AppMsg::Get { req_id, path } => {
@@ -1540,6 +1856,15 @@ async fn tick_loop(inner: Arc<Inner>) {
     }
 }
 
+async fn persist_loop(inner: Arc<Inner>) {
+    let mut t = tokio::time::interval(PERSIST_EVERY);
+    loop {
+        t.tick().await;
+        let me = inner.clone();
+        let _ = tokio::task::spawn_blocking(move || me.persist()).await;
+    }
+}
+
 async fn retry_loop(inner: Arc<Inner>) {
     let iv = (inner.cfg.ack_timeout / 4).max(Duration::from_millis(50));
     let mut t = tokio::time::interval(iv);
@@ -1728,6 +2053,49 @@ fn load_inbox(dir: &std::path::Path, st: &mut State) {
     }
 }
 
+fn load_outbox(dir: &std::path::Path, st: &mut State) {
+    let path = dir.join("outbox.json");
+    let Ok(b) = std::fs::read(&path) else {
+        return;
+    };
+    match serde_json::from_slice::<Vec<OutboxItem>>(&b) {
+        Ok(mut v) => {
+            // A restart is a good moment to try again.
+            for o in v.iter_mut().filter(|o| o.status == Delivery::Pending) {
+                o.next_try_ms = 0;
+            }
+            let extra = v.len().saturating_sub(OUTBOX_MAX);
+            v.drain(..extra);
+            st.outbox = v;
+        }
+        // Keep the unreadable file for the user rather than overwrite it.
+        Err(_) => {
+            let _ = std::fs::rename(&path, dir.join("outbox.json.bad"));
+        }
+    }
+}
+
+fn load_queue(dir: &std::path::Path, st: &mut State) {
+    let path = dir.join("queue.bin");
+    // Nothing valid can be this big; refuse rather than read it into memory.
+    match std::fs::metadata(&path) {
+        Ok(m) if m.len() <= 2 * QUEUE_MAX_BYTES as u64 => {}
+        _ => return,
+    }
+    let Ok(b) = std::fs::read(&path) else {
+        return;
+    };
+    let now = now_ms();
+    for (d, at) in decode_queue(&b, now) {
+        let age = Duration::from_millis(now.saturating_sub(at));
+        let at = Instant::now().checked_sub(age).unwrap_or_else(Instant::now);
+        Inner::mark_seen(st, d.id);
+        push_queue(st, d, at);
+    }
+    // Loading is not a change that needs writing back.
+    st.queue_gen = 0;
+}
+
 fn load_contacts(dir: &std::path::Path) -> HashMap<Address, String> {
     let Ok(b) = std::fs::read(dir.join("contacts.json")) else {
         return HashMap::new();
@@ -1745,4 +2113,61 @@ fn save_contacts(dir: &std::path::Path, c: &HashMap<Address, String>) -> Result<
     write_private(&tmp, &serde_json::to_vec_pretty(&map)?)?;
     std::fs::rename(&tmp, dir.join("contacts.json"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn packet(n: u8) -> Data {
+        Data {
+            dst: Address([n; 16]),
+            src: Address([n.wrapping_add(1); 16]),
+            id: [n; 16],
+            ttl: 16,
+            eph: [n; 32],
+            ct: vec![n; 40 + n as usize],
+        }
+    }
+
+    #[test]
+    fn queue_file_roundtrip_and_expiry() {
+        let mut st = State::default();
+        push_queue(&mut st, packet(1), Instant::now());
+        push_queue(&mut st, packet(2), Instant::now());
+        let b = encode_queue(&st);
+        let now = now_ms();
+        let got = decode_queue(&b, now);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].0.id, [1; 16]);
+        assert_eq!(got[1].0.ct, packet(2).ct);
+        // A day later both are too old to load.
+        assert!(decode_queue(&b, now + ms(QUEUE_MAX_AGE) + 60_000).is_empty());
+    }
+
+    #[test]
+    fn queue_file_decoder_survives_damage() {
+        let mut st = State::default();
+        for n in 0..5 {
+            push_queue(&mut st, packet(n), Instant::now());
+        }
+        let b = encode_queue(&st);
+        let now = now_ms();
+        // Every truncation yields a prefix of the packets, never a panic.
+        for cut in 0..b.len() {
+            assert!(decode_queue(&b[..cut], now).len() <= 5);
+        }
+        // Flipped bytes and garbage are rejected or cut short, never a panic.
+        let mut rng = rand::rngs::OsRng;
+        for _ in 0..2000 {
+            let mut m = b.clone();
+            let i = (rng.next_u32() as usize) % m.len();
+            m[i] ^= 1 << (rng.next_u32() % 8);
+            let _ = decode_queue(&m, now);
+            let mut g = vec![0u8; (rng.next_u32() % 200) as usize];
+            rng.fill_bytes(&mut g);
+            let _ = decode_queue(&g, now);
+        }
+        assert!(decode_queue(b"not a queue file", now).is_empty());
+    }
 }
