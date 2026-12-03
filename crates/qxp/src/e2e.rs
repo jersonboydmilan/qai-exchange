@@ -16,6 +16,7 @@ use hkdf::Hkdf;
 use rand::rngs::OsRng;
 use sha2::Sha256;
 use x25519_dalek::{EphemeralSecret, PublicKey as XPublic};
+use zeroize::Zeroizing;
 
 use crate::identity::{Address, Identity, PublicId};
 use crate::wire::{Data, MAX_HOPS, R, W};
@@ -118,13 +119,13 @@ impl AppMsg {
     }
 }
 
-fn derive_key(shared: &[u8; 32], eph: &[u8; 32], recipient_x: &[u8; 32]) -> [u8; 32] {
+fn derive_key(shared: &[u8; 32], eph: &[u8; 32], recipient_x: &[u8; 32]) -> Zeroizing<[u8; 32]> {
     let mut salt = [0u8; 64];
     salt[..32].copy_from_slice(eph);
     salt[32..].copy_from_slice(recipient_x);
     let hk = Hkdf::<Sha256>::new(Some(&salt), shared);
-    let mut k = [0u8; 32];
-    hk.expand(KDF_INFO, &mut k)
+    let mut k = Zeroizing::new([0u8; 32]);
+    hk.expand(KDF_INFO, k.as_mut())
         .expect("32 bytes is a valid HKDF output length");
     k
 }
@@ -163,7 +164,7 @@ pub fn seal(me: &Identity, to: &PublicId, id: [u8; 16], msg: &AppMsg) -> Result<
     let mut pt = W::default();
     pt.raw(&me_pub.ed).raw(&me_pub.x).raw(&sig).raw(&app);
 
-    let aead = ChaCha20Poly1305::new(Key::from_slice(&key));
+    let aead = ChaCha20Poly1305::new(Key::from_slice(key.as_ref()));
     let ct = aead
         .encrypt(
             Nonce::from_slice(&[0u8; 12]),
@@ -189,7 +190,7 @@ pub fn open(me: &Identity, d: &Data) -> Result<(PublicId, AppMsg)> {
     let shared = me.x_secret().diffie_hellman(&XPublic::from(d.eph));
     ensure!(shared.was_contributory(), "ephemeral key is low-order");
     let key = derive_key(shared.as_bytes(), &d.eph, &me.public().x);
-    let aead = ChaCha20Poly1305::new(Key::from_slice(&key));
+    let aead = ChaCha20Poly1305::new(Key::from_slice(key.as_ref()));
     let pt = aead
         .decrypt(
             Nonce::from_slice(&[0u8; 12]),

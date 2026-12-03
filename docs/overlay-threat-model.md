@@ -1,0 +1,72 @@
+# QXP overlay threat model
+
+Scope: `crates/qxp` 0.1.x, the overlay prototype from [ADR-0027](adr/0027-offline-capable-overlay.md), with the link security and abuse limits from [ADR-0028](adr/0028-overlay-link-security-and-abuse-limits.md). The project-wide threat model for VCX is [threat-model.md](threat-model.md). [Limitations §8](limitations.md#8-qxp-overlay-prototype) is normative where the two differ.
+
+**No system is attack-proof, and this one has not been independently reviewed.** This document lists what an attacker can do, what stops them, which test shows it, and what they can still do. The "residual" column is the part to read.
+
+## 1. Assets
+
+| Asset | Where it lives |
+|---|---|
+| Identity secret keys (Ed25519 + X25519) | `~/.qxp/identity.key` (mode 0600) and process memory |
+| Message content | End-to-end ciphertext on the wire and in relay queues; plaintext in `inbox.jsonl` on the recipient |
+| Who talks to whom (metadata) | Visible to relays; hidden on links from passive observers |
+| Routing state (who is reachable through which link) | Memory of every node |
+| Availability of the node and its gateway | Running process |
+| Local gateway access | Loopback HTTP port plus the token in `gateway.json` |
+
+## 2. Attackers
+
+| ID | Attacker | Capability |
+|---|---|---|
+| A1 | Passive network observer | Reads all traffic on one or more links (Wi-Fi sniffer, ISP, tap) |
+| A2 | Active network attacker | Reads, drops, alters, replays and injects traffic; can sit between two nodes |
+| A3 | Malicious peer | Runs a node, links to you directly, sends anything it likes |
+| A4 | Malicious relay | Like A3, and is on the path between you and others |
+| A5 | Sybil / spammer | Creates many identities and floods announces or messages |
+| A6 | Local unprivileged process or web page | Another user's process on the same machine, or a web page in your browser |
+| A7 | Thief of a disk or backup | Holds a copy of `~/.qxp/` |
+
+Out of scope: an attacker with root or your user account on your machine (they own the keys), compromised hardware, and attacks on the Rust toolchain or OS.
+
+## 3. Threats, mitigations, evidence, residual risk
+
+STRIDE category in brackets: **S**poofing, **T**ampering, **R**epudiation, **I**nformation disclosure, **D**enial of service, **E**levation of privilege. Test names refer to `crates/qxp` (`adversarial::` and `overlay::` are in `tests/`).
+
+| # | Threat | Mitigation | Evidence | Residual risk |
+|---|---|---|---|---|
+| T1 [I] | A1 reads messages | End-to-end: per-packet ephemeral X25519, HKDF-SHA256, ChaCha20-Poly1305. Links also encrypted (Noise NN) | `e2e::seal_open`, `e2e::wrong_recipient_cannot_open`; `adversarial::eavesdropper_learns_no_identities_or_content` | None known for content |
+| T2 [I] | A1 learns who is linked to whom, node names, routing | Link encryption: only the two ephemeral Noise handshake keys are sent in clear. Identities, addresses, announces and packet headers are encrypted | `adversarial::eavesdropper_learns_no_identities_or_content` (records a real link, searches it for keys, addresses, name and message) | Peer IP addresses, record sizes and timing stay visible. Traffic analysis can link sender and recipient. **No anonymity** |
+| T3 [I] | A4 (relay) learns who talks to whom | None | — | Relays see source and destination addresses, sizes and timing of everything they forward |
+| T4 [S] | A2 sits between two nodes and impersonates one | Each side signs `"qxp-link-v1" ‖ role ‖ Noise handshake hash` with its Ed25519 key (SIGMA-style binding). A man in the middle has two different hashes and cannot sign either | `link::impersonation_rejected` | Anyone holding your `identity.key` *is* you |
+| T5 [S] | A3 claims another node's address | Address is SHA-256 of both public keys; link proof and announce signatures need the secret key | `identity::address_roundtrip_and_binding`, `link::impersonation_rejected` | 128-bit address: finding a second key pair for it costs about 2¹²⁸ work |
+| T6 [S] | A3 forges a message "from" someone | Sender signs inside the ciphertext; recipient checks the signature against the sender address | `e2e::spoofed_sender_rejected` | None known |
+| T7 [T] | A2 alters, reorders, replays or drops link records | ChaCha20-Poly1305 per record with an implicit per-direction counter. Any failure closes the link; peers reconnect | `adversarial::tampered_link_is_dropped_and_nothing_corrupt_is_delivered` | Cutting a link is always possible (denial of service) |
+| T8 [T] | A4 alters a forwarded packet | AEAD with AAD `dst ‖ src ‖ id ‖ eph`; recipient rejects it | `e2e::tampering_rejected`; `adversarial::decoders_never_panic_on_hostile_input` (20k mutated sealed packets, none accepted) | Relay can drop it instead (T11) |
+| T9 [T] | Replay of an old end-to-end packet | Packet id dedup (last 65,536 ids); inbox dedup by sender and message id | `overlay::ring_delivers_exactly_once` | After 65,536 newer packets a replayed site request is answered again (no state change) |
+| T10 [I] | Theft of the recipient's long-term key exposes recorded traffic | Links have forward secrecy (fresh Noise keys per link), so A1's recordings stay sealed at the link layer | — | End-to-end layer has **no forward secrecy**: a relay that kept ciphertext can read it once the recipient's X25519 key leaks |
+| T11 [D] | A4 advertises short routes and drops traffic (blackhole) | Announces are signed by origin; route repair on link loss | `overlay::route_heals_after_relay_loss` | Hop count is unsigned; no multipath or reputation. **A malicious relay can blackhole traffic** |
+| T12 [D] | A3/A2 exhausts sockets with idle or half-open connections | At most 64 pending handshakes, 8 per IP, 5 s handshake timeout, 128 links total | `adversarial::idle_and_excess_connections_are_dropped` | An attacker with many IPs can fill the 64 pending slots and block new links while the attack lasts |
+| T13 [D] | A3 floods frames or bytes over a link | Per-link token buckets (2000 frames/s, 16 MiB/s) applied as backpressure; frames ≤ 1 MiB; handshake records 32–256 bytes | `adversarial::garbage_peer_is_cut_off_and_node_keeps_working` | One peer can still use your CPU and bandwidth up to its bucket rate |
+| T14 [D] | A5 floods the directory with fresh identities | Per-link budget of 10 new identities/s (burst 1000); one announce per origin per 250 ms; directory capped at 10,000 | `adversarial::rogue_node_cannot_flood_the_directory` (5000 Sybil announces) | A patient attacker, or one with many links, can still fill the 10,000 slots and crowd out real nodes. **No Sybil resistance** |
+| T15 [D] | A5 spams your inbox | `--contacts-only` drops text from addresses not in your contacts, sends no receipt, and counts it | `adversarial::contacts_only_drops_strangers` | Off by default. Spam still costs bandwidth and decryption. Site requests are served to anyone |
+| T16 [D/E] | A3 crashes the node or corrupts memory with malformed input | Bounds-checked decoders, length limits on every field, `#![forbid(unsafe_code)]` in the crate | `adversarial::decoders_never_panic_on_hostile_input` (100k random inputs + 20k mutations) | Random fuzzing, not coverage-guided. Dependencies (`snow`, `*-dalek`, `tokio`) contain `unsafe` |
+| T17 [D] | A3 fills relay queues | Store-and-forward capped at 4096 packets / 64 MiB / 24 h | `overlay::store_and_forward_while_recipient_offline` | An attacker can fill the queue and push out real queued packets |
+| T18 [S] | User trusts a self-chosen `--name` | Names shown as "unverified" unless you set a petname with `qxp contact`; petnames shown with ✓ | Gateway UI; `/api/contacts` | Users can still be fooled on first contact. Confirm addresses out of band |
+| T19 [E] | A6 web page drives the local gateway (CSRF, DNS rebinding) | Loopback bind; `Host` header must be loopback; `X-QXP-Token` required on every API call; 64-connection cap | `overlay::gateway_security_and_browsing` | Any process running as your user can read `gateway.json` and use the token |
+| T20 [E] | A4 serves a hostile site page | CSP `sandbox` (no scripts, no same-origin), `default-src 'self'`, `form-action 'none'`; traversal-safe file serving | `overlay::gateway_security_and_browsing`, `site::serves_and_confines` | Relies on the browser enforcing CSP. HTML and CSS can still mislead (phishing-style content) |
+| T21 [I] | A7 or another local user reads `identity.key` | Created 0600 in a 0700 data directory; the node **refuses to start** if the key is readable by group or others; key buffers zeroized | `identity::persist` (refuses 0644) | Key is not encrypted at rest. Anyone with your account or an unencrypted backup has it. Use full-disk encryption |
+| T22 [T] | Vulnerable dependency | `Cargo.lock` committed, `--locked` builds, `cargo audit --deny warnings` in CI | `.github/workflows/ci.yml` | Audit only catches already-published advisories |
+| T23 [R] | Sender later denies sending a message | Message signature is inside the ciphertext; the recipient can show it to others | — | QXP gives **no deniability**: recipients hold a transferable signature |
+
+## 4. What would change this assessment
+
+- An independent review or a working attack on any row: update the row, add a test, and record it in the changelog below.
+- Authenticated route metrics or multipath (ROADMAP O10): T11 residual shrinks.
+- Onion routing or mixing: T2 and T3 residual shrinks. Nothing like this is planned yet.
+- Ratcheted sessions (e.g. Double Ratchet) between contacts: T10 and T23 residual shrinks.
+- Coverage-guided fuzzing (cargo-fuzz) in CI: T16 evidence improves.
+
+## Changelog
+
+- 2026-12-03: First version, written with link encryption, abuse limits and contacts-only mode.

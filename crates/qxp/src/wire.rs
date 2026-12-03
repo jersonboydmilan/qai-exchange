@@ -21,7 +21,7 @@ pub const T_ANNOUNCE: u8 = 0x03;
 pub const T_DATA: u8 = 0x04;
 
 pub const ANNOUNCE_CTX: &[u8] = b"qxp-announce-v0";
-pub const LINK_CTX: &[u8] = b"qxp-link-v0";
+pub const LINK_CTX: &[u8] = b"qxp-link-v1";
 
 /// Byte writer.
 #[derive(Default)]
@@ -122,13 +122,12 @@ impl<'a> R<'a> {
 /// Link-level frames.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Frame {
-    /// First message on a link: who I claim to be, plus a fresh nonce.
+    /// First message inside an encrypted link: who I claim to be.
     Hello {
         id: PublicId,
-        nonce: [u8; 32],
         listen_port: u16,
     },
-    /// Proof of key possession: signature over `LINK_CTX || peer_nonce || own_nonce`.
+    /// Proof of key possession: signature over `LINK_CTX || role || handshake_hash` (see `link`).
     Auth {
         sig: [u8; 64],
     },
@@ -190,16 +189,8 @@ impl Frame {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = W::default();
         match self {
-            Frame::Hello {
-                id,
-                nonce,
-                listen_port,
-            } => {
-                w.u8(T_HELLO)
-                    .raw(&id.ed)
-                    .raw(&id.x)
-                    .raw(nonce)
-                    .u16(*listen_port);
+            Frame::Hello { id, listen_port } => {
+                w.u8(T_HELLO).raw(&id.ed).raw(&id.x).u16(*listen_port);
             }
             Frame::Auth { sig } => {
                 w.u8(T_AUTH).raw(sig);
@@ -235,7 +226,6 @@ impl Frame {
                     ed: r.arr()?,
                     x: r.arr()?,
                 },
-                nonce: r.arr()?,
                 listen_port: r.u16()?,
             },
             T_AUTH => Frame::Auth { sig: r.arr()? },
@@ -294,7 +284,6 @@ mod tests {
         let id = Identity::generate();
         roundtrip(Frame::Hello {
             id: id.public(),
-            nonce: [7; 32],
             listen_port: 4242,
         });
         roundtrip(Frame::Auth { sig: [9; 64] });

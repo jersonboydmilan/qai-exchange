@@ -3,14 +3,20 @@
 //!
 //! * [`identity`]: keys and key-derived addresses (no IP, DNS or registry).
 //! * [`wire`]: the link frame format.
+//! * [`link`]: encrypted, mutually authenticated links (Noise NN + Ed25519).
 //! * [`e2e`]: end-to-end sealing and application messages.
 //! * [`node`]: links, signed announces, routing and store-and-forward.
 //! * [`site`]: serving a node's published files.
 //! * [`gateway`]: local HTTP gateway for browsers and the CLI.
+//!
+//! Threat model: `docs/overlay-threat-model.md`.
+
+#![forbid(unsafe_code)]
 
 pub mod e2e;
 pub mod gateway;
 pub mod identity;
+pub mod link;
 pub mod node;
 pub mod site;
 pub mod wire;

@@ -83,13 +83,16 @@ Sites are static: HTML, CSS, images, text and PDF, up to 768 KiB per file. Scrip
 
 | Command | What it does |
 |---|---|
-| `qxp run [--name N] [--peer HOST:PORT]... [--listen ADDR] [--gateway ADDR] [--site DIR] [--no-discovery] [-v]` | Run a node in the foreground |
+| `qxp run [--name N] [--peer HOST:PORT]... [--listen ADDR] [--gateway ADDR] [--site DIR] [--no-discovery] [--contacts-only] [-v]` | Run a node in the foreground |
 | `qxp id` | Print your address |
 | `qxp status` | Show links, reachable nodes and queued packets |
 | `qxp send ADDRESS TEXT...` | Send an encrypted message |
 | `qxp inbox` | List received messages |
 | `qxp get ADDRESS[/path] [-o FILE]` | Fetch a file from a node's site |
 | `qxp connect HOST:PORT` | Link to another node now |
+| `qxp contacts` | List your contacts |
+| `qxp contact ADDRESS NAME` | Save an address under a name only you see |
+| `qxp contact ADDRESS --remove` | Remove a contact |
 
 Use `--data DIR` (or set `QXP_HOME`) to run several nodes on one machine. Give each its own `--listen` and `--gateway` port.
 
@@ -100,6 +103,7 @@ Use `--data DIR` (or set `QXP_HOME`) to run several nodes on one machine. Give e
 | `identity.key` | Your secret keys (mode 0600). Back it up; losing it means losing your address |
 | `inbox.jsonl` | Received messages, one JSON object per line |
 | `directory.json` | Public keys and names of nodes you have seen |
+| `contacts.json` | Your contacts: addresses and the names you gave them |
 | `gateway.json` | Port and access token of the running node's local gateway (mode 0600) |
 | `site/` | Your published website |
 
@@ -134,3 +138,12 @@ qxp --data /tmp/qb send $(qxp --data /tmp/qc id) "hi carol"
 ```bash
 qxp --data /tmp/qc inbox
 ```
+
+## 9. Security
+
+- **Check addresses, not names.** Names after `--name` are chosen by each node and anyone can copy one. Get a friend's 26-character address from them in person or over a channel you trust, then run `qxp contact ADDRESS NAME`. The web app shows your names with ✓ and every other name as unverified.
+- **Block strangers.** `qxp run --contacts-only` drops messages from addresses that are not your contacts.
+- **Protect `identity.key`.** It is your address. The node refuses to start if other users can read it. It is not encrypted on disk, so use full-disk encryption and keep backups private.
+- **Know what is hidden.** Links between nodes are encrypted, and messages are encrypted end to end. Relays still see which addresses talk to each other, and anyone watching your network sees which IP addresses you connect to. QXP does not make you anonymous.
+
+What is defended and what is not: [overlay threat model](overlay-threat-model.md) and [limitations §8](limitations.md#8-qxp-overlay-prototype).

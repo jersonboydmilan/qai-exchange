@@ -1,5 +1,7 @@
 //! `qxp`: run a QXP overlay node and talk to it.
 
+#![forbid(unsafe_code)]
+
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -56,6 +58,9 @@ enum Cmd {
         /// Log link and routing events.
         #[arg(short, long)]
         verbose: bool,
+        /// Accept messages only from addresses in your contacts.
+        #[arg(long)]
+        contacts_only: bool,
     },
     /// Print this node's address (creates an identity if none exists).
     Id,
@@ -74,6 +79,16 @@ enum Cmd {
     },
     /// Link to another node by host:port (kept up until the node stops).
     Connect { target: String },
+    /// List contacts: addresses you have named yourself.
+    Contacts,
+    /// Name an address (your own label, shown instead of its self-chosen name).
+    Contact {
+        address: String,
+        /// Your name for it. Omit with --remove.
+        name: Option<String>,
+        #[arg(long)]
+        remove: bool,
+    },
 }
 
 fn data_dir(cli: &Option<PathBuf>) -> PathBuf {
@@ -103,6 +118,7 @@ fn main() -> Result<()> {
             site,
             announce_secs,
             verbose,
+            contacts_only,
         } => {
             let cfg = Config {
                 data_dir: dir,
@@ -113,6 +129,7 @@ fn main() -> Result<()> {
                 site_dir: site,
                 announce_interval: Duration::from_secs(announce_secs.max(1)),
                 verbose,
+                contacts_only,
             };
             run(cfg, gateway)
         }
@@ -133,15 +150,10 @@ fn main() -> Result<()> {
                 println!("(no messages)");
             }
             for m in items {
-                let name = m["from_name"].as_str().unwrap_or("");
                 println!(
                     "from {} {}",
                     m["from"].as_str().unwrap_or("?"),
-                    if name.is_empty() {
-                        String::new()
-                    } else {
-                        format!("({name})")
-                    }
+                    who(&m, "from_name")
                 );
                 println!("  {}", m["text"].as_str().unwrap_or(""));
             }
@@ -178,6 +190,37 @@ fn main() -> Result<()> {
                 Some(serde_json::json!({ "target": target })),
             )?;
             println!("dialing {target}");
+            Ok(())
+        }
+        Cmd::Contacts => {
+            let v = api(&dir, "GET", "/api/contacts", None)?;
+            let items = v.as_array().cloned().unwrap_or_default();
+            if items.is_empty() {
+                println!("(no contacts)");
+            }
+            for c in items {
+                println!(
+                    "{} {}",
+                    c["addr"].as_str().unwrap_or("?"),
+                    c["name"].as_str().unwrap_or("")
+                );
+            }
+            Ok(())
+        }
+        Cmd::Contact {
+            address,
+            name,
+            remove,
+        } => {
+            let addr: Address = address.parse()?;
+            let name = if remove {
+                String::new()
+            } else {
+                name.context("give a name, or --remove")?
+            };
+            let body = serde_json::json!({ "addr": addr.to_string(), "name": name });
+            api(&dir, "POST", "/api/contacts", Some(body))?;
+            println!("{}", if remove { "removed" } else { "saved" });
             Ok(())
         }
     }
@@ -275,18 +318,18 @@ fn print_status(v: &serde_json::Value) {
     println!("links:");
     for l in s["links"].as_array().into_iter().flatten() {
         println!(
-            "  {} {:<16} via {}",
+            "  {} {:<28} via {}",
             l["peer"].as_str().unwrap_or("?"),
-            l["name"].as_str().unwrap_or(""),
+            who(l, "name"),
             l["remote"].as_str().unwrap_or("?")
         );
     }
     println!("reachable:");
     for r in s["routes"].as_array().into_iter().flatten() {
         println!(
-            "  {} {:<16} {} hops",
+            "  {} {:<28} {} hops",
             r["addr"].as_str().unwrap_or("?"),
-            r["name"].as_str().unwrap_or(""),
+            who(r, "name"),
             r["hops"]
         );
     }
@@ -294,4 +337,24 @@ fn print_status(v: &serde_json::Value) {
         "known identities: {}   queued packets: {}",
         s["known"], s["queued"]
     );
+    if s["contacts_only"].as_bool() == Some(true) {
+        println!(
+            "contacts-only: messages from non-contacts are dropped ({} so far)",
+            s["blocked"]
+        );
+    }
+}
+
+/// Your own name for a node (marked ✓), or its self-chosen name marked as
+/// unverified, so a copied name cannot pass as someone you know.
+fn who(v: &serde_json::Value, name_key: &str) -> String {
+    let contact = v["contact"].as_str().unwrap_or("");
+    let name = v[name_key].as_str().unwrap_or("");
+    if !contact.is_empty() {
+        format!("{contact} ✓")
+    } else if !name.is_empty() {
+        format!("\"{name}\" (unverified)")
+    } else {
+        String::new()
+    }
 }

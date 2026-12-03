@@ -143,27 +143,42 @@ impl Identity {
         if b.len() != 64 {
             bail!("identity file has wrong length {}", b.len());
         }
-        let mut ed = [0u8; 32];
+        let mut ed = zeroize::Zeroizing::new([0u8; 32]);
         ed.copy_from_slice(&b[..32]);
-        let mut x = [0u8; 32];
+        let mut x = zeroize::Zeroizing::new([0u8; 32]);
         x.copy_from_slice(&b[32..]);
         Ok(Identity {
             ed: SigningKey::from_bytes(&ed),
-            x: StaticSecret::from(x),
+            x: StaticSecret::from(*x),
         })
     }
 
     /// Load the identity at `path`, or create one (mode 0600) if absent.
     pub fn load_or_create(path: &Path) -> Result<Self> {
         if path.exists() {
-            let b = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = std::fs::metadata(path)?.permissions().mode();
+                if mode & 0o077 != 0 {
+                    bail!(
+                        "{} is readable by other users (mode {:o}); run `chmod 600 {}`",
+                        path.display(),
+                        mode & 0o777,
+                        path.display()
+                    );
+                }
+            }
+            let b = zeroize::Zeroizing::new(
+                std::fs::read(path).with_context(|| format!("reading {}", path.display()))?,
+            );
             return Self::from_bytes(&b);
         }
         let id = Self::generate();
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        write_private(path, &id.to_bytes())?;
+        write_private(path, zeroize::Zeroizing::new(id.to_bytes()).as_ref())?;
         Ok(id)
     }
 }
@@ -217,6 +232,15 @@ mod tests {
         let a = Identity::load_or_create(&p).unwrap().address();
         let b = Identity::load_or_create(&p).unwrap().address();
         assert_eq!(a, b);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644)).unwrap();
+            let e = Identity::load_or_create(&p)
+                .err()
+                .expect("world-readable key must be refused");
+            assert!(e.to_string().contains("chmod 600"));
+        }
     }
 
     #[test]

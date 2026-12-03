@@ -10,7 +10,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Write as _;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -19,15 +19,15 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, Semaphore};
 use tokio::task::JoinHandle;
 
 use crate::e2e::{self, AppMsg, MAX_TEXT};
 use crate::identity::{write_private, Address, Identity, PublicId};
+use crate::link::{self, Established};
 use crate::site::{self, Page};
-use crate::wire::{Announce, Data, Frame, LINK_CTX, MAX_FRAME, MAX_HOPS, MAX_NAME};
+use crate::wire::{Announce, Data, Frame, MAX_HOPS, MAX_NAME};
 
 const SEEN_MAX: usize = 65_536;
 /// Cap on remembered identities, so announces from fresh keys cannot exhaust memory.
@@ -35,8 +35,20 @@ const KNOWN_MAX: usize = 10_000;
 const QUEUE_MAX_ITEMS: usize = 4096;
 const QUEUE_MAX_BYTES: usize = 64 * 1024 * 1024;
 const QUEUE_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const LINK_QUEUE: usize = 1024;
+/// Authenticated links a node keeps at once.
+const MAX_LINKS: usize = 128;
+/// Unauthenticated connections in handshake at once, overall and per source IP.
+const MAX_PENDING: usize = 64;
+const MAX_PENDING_PER_IP: usize = 8;
+/// Minimum spacing between accepted new announces from one origin.
+const MIN_ANNOUNCE_GAP: Duration = Duration::from_millis(250);
+/// Per-link inbound budgets: frames/s, bytes/s, and previously unknown identities/s.
+const LINK_FRAMES_PER_SEC: f64 = 2000.0;
+const LINK_BYTES_PER_SEC: f64 = 16.0 * 1024.0 * 1024.0;
+const LINK_NEW_IDS_PER_SEC: f64 = 10.0;
+const LINK_NEW_IDS_BURST: f64 = 1000.0;
 const BEACON_MAGIC: &[u8; 4] = b"QXP0";
 
 /// Node configuration.
@@ -58,6 +70,8 @@ pub struct Config {
     pub announce_interval: Duration,
     /// Print link and routing events to stderr.
     pub verbose: bool,
+    /// Accept text messages only from addresses in the contact list.
+    pub contacts_only: bool,
 }
 
 impl Config {
@@ -71,6 +85,7 @@ impl Config {
             site_dir: None,
             announce_interval: Duration::from_secs(60),
             verbose: false,
+            contacts_only: false,
         }
     }
 }
@@ -80,7 +95,11 @@ impl Config {
 pub struct InboxItem {
     pub msg_id: String,
     pub from: Address,
+    /// Self-chosen, unverified name from the sender's announce.
     pub from_name: String,
+    /// Your own name for the sender, if it is in your contacts (trustworthy).
+    #[serde(default)]
+    pub contact: String,
     pub time_ms: u64,
     pub received_ms: u64,
     pub text: String,
@@ -100,6 +119,7 @@ pub struct OutboxItem {
 pub struct LinkInfo {
     pub peer: Address,
     pub name: String,
+    pub contact: String,
     pub remote: String,
     pub initiator: bool,
     pub up_secs: u64,
@@ -109,6 +129,7 @@ pub struct LinkInfo {
 pub struct RouteInfo {
     pub addr: Address,
     pub name: String,
+    pub contact: String,
     pub hops: u8,
     pub via: Address,
 }
@@ -122,6 +143,60 @@ pub struct Status {
     pub routes: Vec<RouteInfo>,
     pub known: usize,
     pub queued: usize,
+    pub contacts_only: bool,
+    /// Messages dropped because the sender was not a contact.
+    pub blocked: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Contact {
+    pub addr: Address,
+    pub name: String,
+}
+
+/// Token bucket.
+struct Bucket {
+    rate: f64,
+    burst: f64,
+    tokens: f64,
+    last: Instant,
+}
+
+impl Bucket {
+    fn new(rate: f64, burst: f64) -> Self {
+        Bucket {
+            rate,
+            burst,
+            tokens: burst,
+            last: Instant::now(),
+        }
+    }
+    fn refill(&mut self) {
+        let now = Instant::now();
+        self.tokens =
+            (self.tokens + now.duration_since(self.last).as_secs_f64() * self.rate).min(self.burst);
+        self.last = now;
+    }
+    /// Take `n` tokens if available.
+    fn try_take(&mut self, n: f64) -> bool {
+        self.refill();
+        if self.tokens >= n {
+            self.tokens -= n;
+            true
+        } else {
+            false
+        }
+    }
+    /// Take `n` tokens, returning how long the caller must wait to stay within the rate.
+    fn take_debt(&mut self, n: f64) -> Duration {
+        self.refill();
+        self.tokens -= n;
+        if self.tokens >= 0.0 {
+            Duration::ZERO
+        } else {
+            Duration::from_secs_f64(-self.tokens / self.rate)
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -139,6 +214,8 @@ struct Link {
     initiator: bool,
     remote: SocketAddr,
     since: Instant,
+    /// Budget for announces of identities this node has never seen.
+    new_ids: Bucket,
 }
 
 impl Link {
@@ -166,6 +243,8 @@ struct Known {
     /// Freshest signed announce, re-sent to new neighbours.
     announce: Option<Announce>,
     last_seen_ms: u64,
+    /// When a new sequence number from this origin was last accepted.
+    last_accept: Option<Instant>,
 }
 
 struct Queued {
@@ -190,6 +269,9 @@ struct State {
     my_seq: u64,
     known_dirty: bool,
     dialing: HashSet<Address>,
+    contacts: HashMap<Address, String>,
+    blocked: u64,
+    pending_ips: HashMap<IpAddr, usize>,
 }
 
 struct Inner {
@@ -241,28 +323,25 @@ fn truncate_name(s: &str) -> String {
     n
 }
 
-async fn read_frame<R: AsyncReadExt + Unpin>(r: &mut R) -> Result<Frame> {
-    let len = r.read_u32().await? as usize;
-    ensure!(len <= MAX_FRAME, "frame too large: {len}");
-    let mut buf = vec![0u8; len];
-    r.read_exact(&mut buf).await?;
-    Frame::decode(&buf)
-}
-
+/// Encoded frame for a link's send queue (the link layer adds length and encryption).
 fn framed(f: &Frame) -> Vec<u8> {
-    let body = f.encode();
-    let mut out = Vec::with_capacity(body.len() + 4);
-    out.extend_from_slice(&(body.len() as u32).to_be_bytes());
-    out.extend_from_slice(&body);
-    out
+    f.encode()
 }
 
 impl Node {
     /// Start a node: load or create its identity, bind its listener and start
     /// its background tasks.
     pub async fn start(cfg: Config) -> Result<Node> {
+        let fresh_dir = !cfg.data_dir.exists();
         std::fs::create_dir_all(&cfg.data_dir)
             .with_context(|| format!("creating {}", cfg.data_dir.display()))?;
+        #[cfg(unix)]
+        if fresh_dir {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&cfg.data_dir, std::fs::Permissions::from_mode(0o700))?;
+        }
+        #[cfg(not(unix))]
+        let _ = fresh_dir;
         let id = Identity::load_or_create(&cfg.data_dir.join("identity.key"))?;
         let addr = id.address();
         let listener = TcpListener::bind(cfg.listen)
@@ -277,6 +356,7 @@ impl Node {
         let mut st = State::default();
         load_known(&cfg.data_dir, &mut st);
         load_inbox(&cfg.data_dir, &mut st);
+        st.contacts = load_contacts(&cfg.data_dir);
 
         let inner = Arc::new(Inner {
             id,
@@ -318,6 +398,11 @@ impl Node {
         self.inner.addr
     }
 
+    /// This node's public keys.
+    pub fn public_id(&self) -> PublicId {
+        self.inner.id.public()
+    }
+
     pub fn name(&self) -> &str {
         &self.inner.cfg.name
     }
@@ -339,12 +424,14 @@ impl Node {
         let i = &self.inner;
         let st = i.st.lock().unwrap();
         let name_of = |a: &Address| st.known.get(a).map(|k| k.name.clone()).unwrap_or_default();
+        let contact_of = |a: &Address| st.contacts.get(a).cloned().unwrap_or_default();
         let mut links: Vec<LinkInfo> = st
             .links
             .values()
             .map(|l| LinkInfo {
                 peer: l.peer_addr,
                 name: name_of(&l.peer_addr),
+                contact: contact_of(&l.peer_addr),
                 remote: l.remote.to_string(),
                 initiator: l.initiator,
                 up_secs: l.since.elapsed().as_secs(),
@@ -359,6 +446,7 @@ impl Node {
                 Some(RouteInfo {
                     addr: *a,
                     name: name_of(a),
+                    contact: contact_of(a),
                     hops: r.hops,
                     via,
                 })
@@ -373,7 +461,39 @@ impl Node {
             routes,
             known: st.known.len(),
             queued: st.queue.len(),
+            contacts_only: i.cfg.contacts_only,
+            blocked: st.blocked,
         }
+    }
+
+    pub fn contacts(&self) -> Vec<Contact> {
+        let st = self.inner.st.lock().unwrap();
+        let mut v: Vec<Contact> = st
+            .contacts
+            .iter()
+            .map(|(a, n)| Contact {
+                addr: *a,
+                name: n.clone(),
+            })
+            .collect();
+        v.sort_by(|a, b| a.name.cmp(&b.name));
+        v
+    }
+
+    /// Add or rename a contact; an empty name removes it.
+    pub fn set_contact(&self, addr: &Address, name: &str) -> Result<()> {
+        ensure!(name.len() <= 64, "contact name too long (limit 64 bytes)");
+        ensure!(
+            !name.chars().any(char::is_control),
+            "contact name has control characters"
+        );
+        let mut st = self.inner.st.lock().unwrap();
+        if name.is_empty() {
+            st.contacts.remove(addr);
+        } else {
+            st.contacts.insert(*addr, name.to_string());
+        }
+        save_contacts(&self.inner.cfg.data_dir, &st.contacts)
     }
 
     pub fn inbox(&self) -> Vec<InboxItem> {
@@ -600,6 +720,7 @@ impl Inner {
             last_seq: 0,
             announce: None,
             last_seen_ms: 0,
+            last_accept: None,
         });
         if let Some(n) = name {
             k.name = n.to_string();
@@ -617,12 +738,29 @@ impl Inner {
             return;
         }
         let mut st = self.st.lock().unwrap();
-        if !st.known.contains_key(&addr) && st.known.len() >= KNOWN_MAX {
-            return; // directory full
+        if !st.known.contains_key(&addr) {
+            if st.known.len() >= KNOWN_MAX {
+                return; // directory full
+            }
+            // Each link may introduce only so many new identities per second.
+            let allowed = st
+                .links
+                .get_mut(&link)
+                .is_some_and(|l| l.new_ids.try_take(1.0));
+            if !allowed {
+                return;
+            }
         }
         if let Some(k) = st.known.get(&addr) {
             if a.seq < k.last_seq {
                 return; // stale
+            }
+            // A new sequence number from one origin at most every MIN_ANNOUNCE_GAP.
+            if a.seq > k.last_seq
+                && k.last_accept
+                    .is_some_and(|t| t.elapsed() < MIN_ANNOUNCE_GAP)
+            {
+                return;
             }
         }
         let better = match st.routes.get(&addr) {
@@ -633,7 +771,12 @@ impl Inner {
         let fresher = st.known.get(&addr).map_or(true, |k| a.seq > k.last_seq);
         if fresher || better {
             self.learn(&mut st, a.id, Some(&a.name));
-            let k = st.known.get_mut(&addr).unwrap();
+            let Some(k) = st.known.get_mut(&addr) else {
+                return;
+            };
+            if a.seq > k.last_seq {
+                k.last_accept = Some(Instant::now());
+            }
             if a.seq >= k.last_seq {
                 k.last_seq = a.seq;
                 k.announce = Some(a.clone());
@@ -704,6 +847,15 @@ impl Inner {
                 time_ms,
                 text,
             } => {
+                if self.cfg.contacts_only {
+                    let mut st = self.st.lock().unwrap();
+                    if !st.contacts.contains_key(&from) {
+                        st.blocked += 1;
+                        drop(st);
+                        self.log(&format!("dropped message from non-contact {from}"));
+                        return;
+                    }
+                }
                 self.store_inbox(&sender, msg_id, time_ms, &text);
                 let _ = self.send_app(&from, &AppMsg::Ack { msg_id });
             }
@@ -763,10 +915,12 @@ impl Inner {
             .get(&from)
             .map(|k| k.name.clone())
             .unwrap_or_default();
+        let contact = st.contacts.get(&from).cloned().unwrap_or_default();
         let item = InboxItem {
             msg_id: id,
             from,
             from_name,
+            contact,
             time_ms,
             received_ms: now_ms(),
             text: text.to_string(),
@@ -828,6 +982,12 @@ impl Inner {
         }
         let peer_addr = peer.address();
         let mut st = self.st.lock().unwrap();
+        if st.links.len() >= MAX_LINKS && !st.links.values().any(|l| l.peer_addr == peer_addr) {
+            self.log(&format!(
+                "refused link from {peer_addr}: {MAX_LINKS} links already"
+            ));
+            return None;
+        }
         let new_opener = if initiator { self.addr } else { peer_addr };
         let dup = st
             .links
@@ -857,6 +1017,7 @@ impl Inner {
                 initiator,
                 remote,
                 since: Instant::now(),
+                new_ids: Bucket::new(LINK_NEW_IDS_PER_SEC, LINK_NEW_IDS_BURST),
             },
         );
         st.dialing.remove(&peer_addr);
@@ -891,73 +1052,50 @@ impl Inner {
     }
 }
 
-/// Run one link over an established TCP stream until it closes.
-async fn run_link(inner: Arc<Inner>, stream: TcpStream, initiator: bool) -> Result<()> {
-    let remote = stream.peer_addr()?;
-    let _ = stream.set_nodelay(true);
-    let (mut rd, mut wr) = stream.into_split();
-
-    // Handshake: exchange identities and nonces, then prove key possession.
-    let my_nonce: [u8; 32] = {
-        let mut n = [0u8; 32];
-        rand::rngs::OsRng.fill_bytes(&mut n);
-        n
-    };
-    let hs = async {
-        wr.write_all(&framed(&Frame::Hello {
-            id: inner.id.public(),
-            nonce: my_nonce,
-            listen_port: inner.listen_port,
-        }))
-        .await?;
-        let Frame::Hello {
-            id: peer,
-            nonce: peer_nonce,
-            ..
-        } = read_frame(&mut rd).await?
-        else {
-            bail!("expected HELLO");
-        };
-        ensure!(peer.address() != inner.addr, "connected to self");
-        let mut m = LINK_CTX.to_vec();
-        m.extend_from_slice(&peer_nonce);
-        m.extend_from_slice(&my_nonce);
-        wr.write_all(&framed(&Frame::Auth {
-            sig: inner.id.sign(&m),
-        }))
-        .await?;
-        let Frame::Auth { sig } = read_frame(&mut rd).await? else {
-            bail!("expected AUTH");
-        };
-        let mut m = LINK_CTX.to_vec();
-        m.extend_from_slice(&my_nonce);
-        m.extend_from_slice(&peer_nonce);
-        ensure!(peer.verify(&m, &sig), "peer failed key-possession proof");
-        Ok(peer)
-    };
-    let peer = tokio::time::timeout(HANDSHAKE_TIMEOUT, hs)
-        .await
-        .map_err(|_| anyhow!("handshake timeout"))??;
-
+/// Serve an authenticated link until it closes.
+async fn serve_link(
+    inner: Arc<Inner>,
+    est: Established,
+    initiator: bool,
+    remote: SocketAddr,
+) -> Result<()> {
+    let Established {
+        mut read,
+        mut write,
+        peer,
+        ..
+    } = est;
     let (tx, mut rx) = mpsc::channel::<Vec<u8>>(LINK_QUEUE);
     let (close_tx, mut close_rx) = oneshot::channel();
     let Some(link_id) = inner.register(peer, initiator, remote, tx, close_tx) else {
-        return Ok(()); // duplicate link
+        return Ok(()); // duplicate link, or link limit reached
     };
     let writer = tokio::spawn(async move {
         while let Some(buf) = rx.recv().await {
-            if wr.write_all(&buf).await.is_err() {
+            if write.send(&buf).await.is_err() {
                 break;
             }
         }
     });
+    // Inbound budgets apply backpressure: an over-eager peer is slowed down,
+    // which in turn fills its TCP window and throttles it at the source.
+    let mut frames = Bucket::new(LINK_FRAMES_PER_SEC, 2.0 * LINK_FRAMES_PER_SEC);
+    let mut bytes = Bucket::new(LINK_BYTES_PER_SEC, 2.0 * LINK_BYTES_PER_SEC);
     let result = loop {
         tokio::select! {
             _ = &mut close_rx => break Ok(()),
-            f = read_frame(&mut rd) => match f {
-                Ok(Frame::Announce(a)) => inner.handle_announce(link_id, a),
-                Ok(Frame::Data(d)) => inner.handle_data(d),
-                Ok(_) => break Err(anyhow!("unexpected handshake frame")),
+            f = read.recv() => match f {
+                Ok((frame, len)) => {
+                    let wait = frames.take_debt(1.0).max(bytes.take_debt(len as f64));
+                    if !wait.is_zero() {
+                        tokio::time::sleep(wait).await;
+                    }
+                    match frame {
+                        Frame::Announce(a) => inner.handle_announce(link_id, a),
+                        Frame::Data(d) => inner.handle_data(d),
+                        _ => break Err(anyhow!("unexpected handshake frame")),
+                    }
+                }
                 Err(e) => break Err(e),
             }
         }
@@ -967,16 +1105,79 @@ async fn run_link(inner: Arc<Inner>, stream: TcpStream, initiator: bool) -> Resu
     result
 }
 
+/// Handshake on an outbound connection, then serve it.
+async fn run_outbound(inner: Arc<Inner>, stream: TcpStream) -> Result<()> {
+    let remote = stream.peer_addr()?;
+    let est = link::handshake(
+        stream,
+        &inner.id,
+        inner.listen_port,
+        true,
+        HANDSHAKE_TIMEOUT,
+    )
+    .await?;
+    serve_link(inner, est, true, remote).await
+}
+
+/// Releases a pending-handshake slot for an IP when dropped.
+struct PendingSlot {
+    inner: Arc<Inner>,
+    ip: IpAddr,
+}
+
+impl Drop for PendingSlot {
+    fn drop(&mut self) {
+        let mut st = self.inner.st.lock().unwrap();
+        if let Some(n) = st.pending_ips.get_mut(&self.ip) {
+            *n -= 1;
+            if *n == 0 {
+                st.pending_ips.remove(&self.ip);
+            }
+        }
+    }
+}
+
 async fn accept_loop(inner: Arc<Inner>, listener: TcpListener) {
+    let pending = Arc::new(Semaphore::new(MAX_PENDING));
     loop {
-        let Ok((stream, _)) = listener.accept().await else {
+        let Ok((stream, remote)) = listener.accept().await else {
             tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
+        // Bound unauthenticated work: overall and per source address.
+        let Ok(permit) = pending.clone().try_acquire_owned() else {
+            continue; // drop the connection
+        };
+        {
+            let mut st = inner.st.lock().unwrap();
+            let n = st.pending_ips.entry(remote.ip()).or_insert(0);
+            if *n >= MAX_PENDING_PER_IP {
+                continue;
+            }
+            *n += 1;
+        }
+        let slot = PendingSlot {
+            inner: inner.clone(),
+            ip: remote.ip(),
+        };
         let inner = inner.clone();
         tokio::spawn(async move {
-            if let Err(e) = run_link(inner.clone(), stream, false).await {
-                inner.log(&format!("inbound link ended: {e}"));
+            let hs = link::handshake(
+                stream,
+                &inner.id,
+                inner.listen_port,
+                false,
+                HANDSHAKE_TIMEOUT,
+            )
+            .await;
+            drop(permit);
+            drop(slot);
+            let r = match hs {
+                Ok(est) => serve_link(inner.clone(), est, false, remote).await,
+                Err(e) => Err(e),
+            };
+            if let Err(e) = r {
+                inner.log(&format!("inbound link from {remote} ended: {e}"));
             }
         });
     }
@@ -991,7 +1192,7 @@ async fn dial_loop(inner: Arc<Inner>, target: String) {
         let started = Instant::now();
         match tokio::time::timeout(Duration::from_secs(10), TcpStream::connect(&target)).await {
             Ok(Ok(s)) => {
-                if let Err(e) = run_link(inner.clone(), s, true).await {
+                if let Err(e) = run_outbound(inner.clone(), s).await {
                     inner.log(&format!("link to {target} ended: {e}"));
                 }
             }
@@ -1082,7 +1283,7 @@ async fn discovery_loop(inner: Arc<Inner>, sock: UdpSocket, port: u16) {
                 let inner2 = inner.clone();
                 tokio::spawn(async move {
                     if let Ok(Ok(s)) = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(target)).await {
-                        let _ = run_link(inner2.clone(), s, true).await;
+                        let _ = run_outbound(inner2.clone(), s).await;
                     }
                     inner2.st.lock().unwrap().dialing.remove(&peer);
                 });
@@ -1115,6 +1316,7 @@ fn load_known(dir: &std::path::Path, st: &mut State) {
                 last_seq: 0,
                 announce: None,
                 last_seen_ms: k.last_seen_ms,
+                last_accept: None,
             },
         );
     }
@@ -1131,4 +1333,23 @@ fn load_inbox(dir: &std::path::Path, st: &mut State) {
             st.inbox.push(item);
         }
     }
+}
+
+fn load_contacts(dir: &std::path::Path) -> HashMap<Address, String> {
+    let Ok(b) = std::fs::read(dir.join("contacts.json")) else {
+        return HashMap::new();
+    };
+    serde_json::from_slice::<HashMap<String, String>>(&b)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(a, n)| Some((a.parse().ok()?, n)))
+        .collect()
+}
+
+fn save_contacts(dir: &std::path::Path, c: &HashMap<Address, String>) -> Result<()> {
+    let map: HashMap<String, &String> = c.iter().map(|(a, n)| (a.to_string(), n)).collect();
+    let tmp = dir.join("contacts.json.tmp");
+    write_private(&tmp, &serde_json::to_vec_pretty(&map)?)?;
+    std::fs::rename(&tmp, dir.join("contacts.json"))?;
+    Ok(())
 }

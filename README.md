@@ -27,15 +27,16 @@ target/release/qxp run --name alice
 
 Then open http://127.0.0.1:4280/ for your inbox, the send box, the nodes you can reach and a site browser. On a LAN, nodes find each other automatically; elsewhere, add `--peer HOST:4242`. Put files in `~/.qxp/site/` to publish a website that others open at `http://127.0.0.1:4280/qxp/<your-address>/`.
 
-Tests (19: unit, plus multi-node integration over loopback):
+Tests (28: unit, multi-node integration over loopback, and adversarial tests: eavesdropper, tampering relay, garbage peer, connection flood, Sybil flood, fuzzed decoders):
 
 ```bash
 cargo test
 ```
 
 **What it does not do yet:**
-- It hides content, not metadata: relays see who talks to whom.
-- Routing trusts relays.
+- It hides content from everyone and metadata from link observers, but relays still see who talks to whom. No anonymity.
+- Routing trusts relays: a malicious relay can drop traffic.
+- No independent security review. What is defended, and what is not: [overlay threat model](docs/overlay-threat-model.md).
 - Queued messages are lost on restart.
 - LAN discovery has not been verified on a real LAN.
 

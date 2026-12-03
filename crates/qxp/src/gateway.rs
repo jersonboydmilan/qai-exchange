@@ -63,14 +63,19 @@ pub async fn start(node: Arc<Node>, bind: SocketAddr) -> Result<Gateway> {
         info.to_string().as_bytes(),
     )?;
     let tok = token.clone();
+    let conns = Arc::new(tokio::sync::Semaphore::new(MAX_CONNS));
     let task = tokio::spawn(async move {
         loop {
             let Ok((s, _)) = listener.accept().await else {
                 continue;
             };
+            let Ok(permit) = conns.clone().try_acquire_owned() else {
+                continue; // over the limit: drop the connection
+            };
             let (node, tok) = (node.clone(), tok.clone());
             tokio::spawn(async move {
                 let _ = handle(node, s, port, &tok).await;
+                drop(permit);
             });
         }
     });
@@ -233,6 +238,15 @@ struct ConnectBody {
     target: String,
 }
 
+#[derive(Deserialize)]
+struct ContactBody {
+    addr: String,
+    name: String,
+}
+
+/// Concurrent gateway connections.
+const MAX_CONNS: usize = 64;
+
 async fn handle(node: Arc<Node>, mut s: TcpStream, port: u16, token: &str) -> Result<()> {
     let req = match tokio::time::timeout(Duration::from_secs(15), read_req(&mut s)).await {
         Ok(Ok(r)) => r,
@@ -322,6 +336,20 @@ async fn api_call(node: &Arc<Node>, method: &str, api: &str, body: &[u8]) -> Res
             node.dial(&b.target);
             Resp::json(serde_json::json!({ "dialing": b.target }))
         }
+        ("GET", "contacts") => Resp::json(serde_json::json!(node.contacts())),
+        ("POST", "contacts") => {
+            let Ok(b) = serde_json::from_slice::<ContactBody>(body) else {
+                return Resp::err(400, "expected {addr, name}");
+            };
+            let addr = match b.addr.parse::<Address>() {
+                Ok(a) => a,
+                Err(e) => return Resp::err(400, &e.to_string()),
+            };
+            match node.set_contact(&addr, b.name.trim()) {
+                Ok(()) => Resp::json(serde_json::json!({ "ok": true })),
+                Err(e) => Resp::err(400, &e.to_string()),
+            }
+        }
         _ => Resp::err(404, "unknown API call"),
     }
 }
@@ -363,6 +391,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:8px 0;border-top:1px solid var(
 <section><h2>Links</h2><ul id="links"></ul>
 <div class="row" style="margin-top:8px"><input id="target" placeholder="host:port"><button onclick="connect()" style="margin-top:0">Connect</button></div></section>
 <section><h2>Sent</h2><ul id="sent"></ul></section>
+<section><h2>Contacts</h2><ul id="contacts"></ul><small id="policy"></small></section>
 </main>
 <script>
 const T="__TOKEN__";let ME="";
@@ -370,17 +399,24 @@ const api=(p,o={})=>fetch("/api/"+p,{...o,headers:{"X-QXP-Token":T,"Content-Type
 function el(t,c,txt){const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
 function fill(id,items,f){const u=document.getElementById(id);u.replaceChildren(...items.map(f));if(!items.length)u.append(el("li","m","none yet"))}
 function when(ms){return new Date(ms).toLocaleString()}
+// Your own contact name is trustworthy; a self-chosen announce name is not.
+function who(contact,name){return contact?contact+" ✓":(name?"“"+name+"” (unverified)":"(unnamed)")}
+function nameIt(addr){const n=prompt("Your name for "+addr+" (empty removes):");if(n!==null)api("contacts",{method:"POST",body:JSON.stringify({addr,name:n})}).then(refresh)}
 async function refresh(){
  const s=await api("status");const st=s.status;ME=st.address;
  document.getElementById("me").textContent=st.address;document.getElementById("name").textContent=st.name?"· "+st.name:"";
- fill("routes",st.routes,r=>{const li=el("li");li.append(el("div",null,(r.name||"(unnamed)")+" · "+r.hops+" hop"+(r.hops==1?"":"s")+" away"),el("div","m",r.addr));
+ fill("routes",st.routes,r=>{const li=el("li");li.append(el("div",null,who(r.contact,r.name)+" · "+r.hops+" hop"+(r.hops==1?"":"s")+" away"),el("div","m",r.addr));
   const a=el("a",null,"message");a.href="#";a.onclick=e=>{e.preventDefault();document.getElementById("to").value=r.addr};
-  const b=el("a",null,"browse");b.href="/qxp/"+r.addr+"/";b.target="_blank";li.append(a," · ",b);return li});
- fill("links",st.links,l=>{const li=el("li");li.append(el("div",null,(l.name||"(unnamed)")+" via "+l.remote),el("div","m",l.peer));return li});
+  const b=el("a",null,"browse");b.href="/qxp/"+r.addr+"/";b.target="_blank";const c=el("a",null,r.contact?"rename":"add contact");c.href="#";c.onclick=e=>{e.preventDefault();nameIt(r.addr)};li.append(a," · ",b," · ",c);return li});
+ fill("links",st.links,l=>{const li=el("li");li.append(el("div",null,who(l.contact,l.name)+" via "+l.remote),el("div","m",l.peer));return li});
  fill("sent",s.outbox.slice().reverse(),o=>{const li=el("li");li.append(el("div",null,o.text),el("div","m","to "+o.to+" · "+when(o.time_ms)+" · "),);
   li.lastChild.append(el("span",o.delivered?"ok":"",o.delivered?"delivered ✓":"pending"));return li});
+ const cs=await api("contacts");
+ fill("contacts",cs,c=>{const li=el("li");li.append(el("div",null,c.name+" ✓"),el("div","m",c.addr));
+  const a=el("a",null,"rename / remove");a.href="#";a.onclick=e=>{e.preventDefault();nameIt(c.addr)};li.append(a);return li});
+ document.getElementById("policy").textContent=st.contacts_only?"Contacts-only: messages from others are dropped ("+st.blocked+" so far).":"Anyone who knows your address can message you. Run with --contacts-only to restrict.";
  const ib=await api("inbox");
- fill("inbox",ib.slice().reverse(),m=>{const li=el("li");li.append(el("div",null,m.text),el("div","m","from "+(m.from_name?m.from_name+" ":"")+m.from+" · "+when(m.time_ms)));
+ fill("inbox",ib.slice().reverse(),m=>{const li=el("li");li.append(el("div",null,m.text),el("div","m","from "+who(m.contact,m.from_name)+" "+m.from+" · "+when(m.time_ms)));
   const a=el("a",null,"reply");a.href="#";a.onclick=e=>{e.preventDefault();document.getElementById("to").value=m.from};li.append(a);return li});
 }
 async function send(){const to=document.getElementById("to").value.trim(),text=document.getElementById("text").value;

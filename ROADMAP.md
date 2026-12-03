@@ -50,18 +50,18 @@ From Phase 3 on, CI MUST run:
 
 | Milestone | Status |
 |---|---|
-| O1. Identity, key-derived addresses, link handshake with key-possession proof | ✅ implemented, unit-tested |
+| O1. Identity, key-derived addresses, encrypted links with identity bound to the handshake ([ADR-0028](docs/adr/0028-overlay-link-security-and-abuse-limits.md)) | ✅ implemented, unit and adversarial tests |
 | O2. Signed flooded announces, distance-vector routing, route repair on link loss | ✅ implemented, integration-tested (multi-hop, ring dedup, failover) |
 | O3. End-to-end encryption (X25519, HKDF-SHA256, ChaCha20-Poly1305) with sender signatures | ✅ implemented, tamper and spoofing tests |
 | O4. Store-and-forward queue | ✅ in memory; tested with recipient offline and back |
 | O5. Messaging with delivery receipts; static sites; local browser gateway and CLI | ✅ implemented, tested, smoke-run with 3 processes |
 | O6. LAN discovery (UDP broadcast and multicast) | 🟨 implemented, **not verified** on a real LAN |
 | O7. Two-machine test on a LAN with no upstream, recorded | ⬜ |
-| O8. CI (fmt, clippy, tests) and reproducible release binaries | ⬜ |
+| O8. CI (fmt, clippy, tests, `cargo audit`) and reproducible release binaries | 🟨 CI on Linux, macOS, Windows; release binaries ⬜ |
 | O9. Persistent queue; delivery retry and expiry on the sender side | ⬜ |
-| O10. Link encryption and authenticated route metrics (blackhole resistance) | ⬜ |
+| O10. Link encryption, abuse limits, contacts-only; authenticated route metrics (blackhole resistance) | 🟨 link encryption, rate and resource limits, contacts-only done ([threat model](docs/overlay-threat-model.md)); route metrics ⬜ |
 | O11. Non-IP links: serial, LoRa (e.g. via Reticulum-compatible interfaces), Bluetooth | ⬜ |
-| O12. Large files (chunking), content-addressed mirroring, names (petnames or signed name records) | ⬜ |
+| O12. Large files (chunking), content-addressed mirroring, names (petnames or signed name records) | 🟨 local petnames done; rest ⬜ |
 | O13. VCX jobs over the overlay (connects Track O to Phases 3–4) | ⬜ |
 | O14. Independent security review | ⬜ |
 
