@@ -1,21 +1,46 @@
 #!/usr/bin/env bash
 # Run experiment X8 end to end.
 # Usage: research/experiments/0002-x8-composition/run.sh [vendor-dir]
-#   vendor-dir: output of fetch.sh. If omitted, sources are fetched into a temporary directory.
-# Needs: python3 with `cryptography` and `protobuf`; protoc; the `cddl` gem (0.12.x) on PATH.
+#   vendor-dir: output of fetch.sh. If omitted, uses ~/.cache/qai-x8-vendor when its files match
+#   SOURCES.sha256, and otherwise fetches into it.
+# Needs: python3 with `cryptography` and `protobuf` (or set PYTHON); protoc (fetch only); the `cddl` gem 0.12.x
+# (found in Ruby's gem directory if it is not on PATH).
 # Regenerates out/ and reports whether it differs from the committed copy (outputs are deterministic).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 vendor="${1:-}"
 if [[ -z "$vendor" ]]; then
-  vendor="$(mktemp -d)"
-  "$here/fetch.sh" "$vendor"
+  vendor="${XDG_CACHE_HOME:-$HOME/.cache}/qai-x8-vendor"
+  if [[ -f "$vendor/intoto.desc" ]] && (cd "$vendor" && shasum -a 256 --status -c "$here/SOURCES.sha256"); then
+    echo "note: using verified sources in $vendor" >&2
+  else
+    "$here/fetch.sh" "$vendor"
+  fi
 fi
 [[ -f "$vendor/intoto.desc" ]] || { echo "missing $vendor/intoto.desc: run fetch.sh first" >&2; exit 2; }
+if ! command -v cddl > /dev/null; then   # often installed but not on PATH
+  gembin="$(ruby -e 'print Gem.bindir' 2> /dev/null || true)"
+  if [[ -n "$gembin" && -x "$gembin/cddl" ]]; then PATH="$gembin:$PATH"; echo "note: using cddl from $gembin" >&2; fi
+fi
+command -v cddl > /dev/null || { echo "error: cddl not found. Install with: gem install cddl, and put the gem bin directory on PATH." >&2; exit 2; }
 
+has_libs() { "$1" -I -c "import cryptography, google.protobuf" 2> /dev/null; }
+py="${PYTHON:-}"
+if [[ -z "$py" ]]; then   # first python3 that has both packages
+  for cand in $(type -ap python3) "$HOME/miniconda3/bin/python3" "$HOME/anaconda3/bin/python3"; do
+    if [[ -x "$cand" ]] && has_libs "$cand"; then py="$cand"; break; fi
+  done
+  [[ -n "$py" && "$py" != "$(type -p python3)" ]] && echo "note: using $py (it has cryptography and protobuf)" >&2
+  py="${py:-python3}"
+fi
+if ! has_libs "$py"; then
+  echo "error: $py lacks the cryptography or protobuf package." >&2
+  echo "       Install them (python3 -m pip install cryptography protobuf) or set PYTHON to a python3 that has them." >&2
+  exit 2
+fi
 new="$(mktemp -d)"
 trap 'rm -rf "$new"' EXIT
-python3 -I "$here/x8.py" "$vendor" "$new/out"
+"$py" -I "$here/x8.py" "$vendor" "$new/out"
 
 cat "$here/cddl/ear-json.cddl" "$here/cddl/qai-ear-extension.cddl" > "$new/ear-ext.cddl"
 pass=0; fail=0
@@ -31,7 +56,7 @@ done
 expect ok "SCITT Signed Statement" "$here/cddl/scitt-signed-statement.cddl" "$new/out/scitt-provenance.cbor"
 
 # Negative controls: each must be rejected, or the CDDL checks above prove nothing.
-python3 -I - "$new" <<'EOF'
+"$py" -I - "$new" <<'EOF'
 import json, sys
 d = sys.argv[1]
 ext = "https://qai.example/ear/vcx-claims/v0"

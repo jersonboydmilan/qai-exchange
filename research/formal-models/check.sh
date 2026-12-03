@@ -3,24 +3,27 @@
 # checks (expected violations) and mutants (expected violations unless
 # marked "not caught" in README.md).
 #
-# Usage: TLA2TOOLS=/path/to/tla2tools.jar research/formal-models/check.sh
-# Needs: java on PATH (or JAVA set), python3.
+# Usage: research/formal-models/check.sh
+# Finds tla2tools.jar (TLA2TOOLS, else ~/.local/lib/tlaplus/tla2tools.jar) and a working Java
+# (JAVA, else java on PATH, else Homebrew OpenJDK): see tlc-env.sh. Also needs python3.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-jar="${TLA2TOOLS:?set TLA2TOOLS to the path of tla2tools.jar}"
-java="${JAVA:-java}"
+source "$here/tlc-env.sh"
 work="$(mktemp -d)"
 heap=(); [[ -n "${TLC_HEAP:-}" ]] && heap=("-Xmx$TLC_HEAP")
 read -r -a opts <<< "${TLC_OPTS:-}"
 if [[ -n "${KEEP_WORK:-}" ]]; then echo "work dir (kept): $work" >&2; else trap 'rm -rf "$work"' EXIT; fi
 
 tlc() { "$java" ${heap[@]+"${heap[@]}"} -cp "$jar" tlc2.TLC ${opts[@]+"${opts[@]}"} -workers auto -metadir "$work/meta-$RANDOM" "$@"; }
-verdict() { grep -oE "Invariant [A-Za-z0-9]+ is violated|Temporal properties were violated|No error has been found" "$1" | head -1; }
+verdict() {  # the TLC verdict, or the first error line when TLC gave none
+  local v; v="$(grep -oE "Invariant [A-Za-z0-9]+ is violated|Temporal properties were violated|No error has been found" "$1" | head -1 || true)"
+  if [[ -n "$v" ]]; then echo "$v"; else echo "NO VERDICT: $(grep -m1 -iE "error|exception" "$1" || tail -1 "$1")"; fi
+}
 
 cd "$here"
 tlc -config lifecycle.cfg lifecycle.tla > "$work/main.log" 2>&1 || true
 echo "main:              $(verdict "$work/main.log")  (expect: No error has been found)"
-grep -E "distinct states found|depth of the complete" "$work/main.log" | sed 's/^/                   /'
+grep -E "distinct states found|depth of the complete" "$work/main.log" | sed 's/^/                   /' || true
 
 for inv in NeverStarted NeverCompleted NeverInterrupted; do
   sed "s/^INVARIANT .*/INVARIANT $inv/" lifecycle_reach.cfg > "$work/reach.cfg"
