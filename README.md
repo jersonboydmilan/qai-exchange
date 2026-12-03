@@ -25,6 +25,8 @@ cargo build --release
 target/release/qxp run --name alice
 ```
 
+Release binaries for Linux, macOS and Windows will be on the releases page, with checksums, a signed provenance attestation and reproducible builds; [getting started §1](docs/getting-started.md#1-install) shows how to check them. None is published yet.
+
 Then open http://127.0.0.1:4280/ for your inbox, the send box, the nodes you can reach and a site browser. On a LAN, nodes find each other automatically; elsewhere, add `--peer HOST:4242`. Put files in `~/.qxp/site/` to publish a website that others open at `http://127.0.0.1:4280/qxp/<your-address>/`.
 
 Tests (31: unit, multi-node integration over loopback, and adversarial tests: eavesdropper, tampering relay, garbage peer, connection flood, Sybil flood, blackhole relay, fuzzed decoders, and a two-node field test):
@@ -95,14 +97,15 @@ We are looking for reviewers in distributed systems and formal methods, applied 
 | [`docs/limitations.md`](docs/limitations.md) | What QAI does not and cannot claim (normative for all project text) |
 | [`docs/terminology.md`](docs/terminology.md) | Terms, including those shared with SCITT and RATS |
 | [`docs/research-agenda.md`](docs/research-agenda.md) | Research questions, hypotheses, experiments |
-| [`docs/adr/`](docs/adr/README.md) | Architecture Decision Records 0001–0027 |
+| [`docs/adr/`](docs/adr/README.md) | Architecture Decision Records 0001–0029 |
 | [`docs/phase-0-acceptance-report.md`](docs/phase-0-acceptance-report.md) | Phase 0 results, risks and recommendations |
 | [`spec/`](spec/README.md) | Draft CDDL schemas, examples, negative test vectors |
 | [`rfcs/`](rfcs/) | Draft protocol RFCs |
 | [`research/formal-models/`](research/formal-models/README.md) | TLA+ models and check scripts |
-| [`research/experiments/`](research/experiments/) | H1 desk-check, X8 composition test |
+| [`research/experiments/`](research/experiments/) | H1 desk-check, X8 composition test, O7 LAN field test |
 | [`research/reviews/`](research/reviews/) | CDDL, novelty and security-architecture reviews |
 | [`research/literature-review/`](research/literature-review/prior-art-review.md) | Prior-art review and bibliography |
+| [`scripts/release-build.sh`](scripts/release-build.sh) | Reproducible release build of `qxp`, used by CI and by anyone checking a release |
 | [`ROADMAP.md`](ROADMAP.md) | Phases, acceptance criteria, founder decisions |
 
 ## Reproducing the checks

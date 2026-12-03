@@ -8,3 +8,7 @@ rust-version = "1.75"
 
 [profile.release]
 lto = "thin"
+# One codegen unit and no symbols: smaller binaries and fewer sources of
+# build-to-build variation (see scripts/release-build.sh).
+codegen-units = 1
+strip = true

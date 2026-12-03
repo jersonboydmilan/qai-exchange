@@ -4,7 +4,36 @@ QXP is a network that does not need an ISP, DNS, certificate authorities or any 
 
 > **Status: prototype (0.1.0).** It works and is tested, but it has not been security-reviewed. Read the [limitations](limitations.md#8-qxp-overlay-prototype) before relying on it.
 
-## 1. Build
+## 1. Install
+
+### Download a release
+
+Releases are on the [releases page](https://github.com/jersonboydmilan/qai-exchange/releases), as single binaries. No release has been published yet; until one is, build from source (below).
+
+| System | File |
+|---|---|
+| Linux, x86-64 (any distribution; static) | `qxp-VERSION-x86_64-unknown-linux-musl` |
+| Linux, ARM64 (Raspberry Pi 4/5 with a 64-bit OS, ARM servers) | `qxp-VERSION-aarch64-unknown-linux-musl` |
+| macOS, Apple silicon | `qxp-VERSION-aarch64-apple-darwin` |
+| macOS, Intel | `qxp-VERSION-x86_64-apple-darwin` |
+| Windows, x86-64 | `qxp-VERSION-x86_64-pc-windows-msvc.exe` |
+
+**Check the download before you run it.** Use one of these three checks. Each one is stronger than the one before.
+1. **Checksum.** Download `SHA256SUMS` from the same release. Then compare it with the hash of your file: run `sha256sum FILE` on Linux, `shasum -a 256 FILE` on macOS, or `certutil -hashfile FILE SHA256` on Windows.
+2. **Provenance.** With the [GitHub CLI](https://cli.github.com/), run `gh attestation verify FILE --repo jersonboydmilan/qai-exchange`. This checks a signed statement saying the file was built by this repository's release workflow, and from which commit. It does not say the code is safe.
+3. **Rebuild it yourself.** Release builds are reproducible: the same commit, Rust toolchain and target give the same bytes. Check out the release tag, install the toolchain named in `.github/workflows/release.yml` (`RUST_TOOLCHAIN`), and run:
+
+   ```bash
+   RUSTUP_TOOLCHAIN=1.96.1 scripts/release-build.sh x86_64-unknown-linux-musl
+   ```
+
+   The script prints the SHA-256 of `dist/qxp-…`. It must equal the published one. Build on the same kind of system as the target: Linux for Linux, macOS for macOS, Windows for Windows.
+
+Then make the file executable and put it on your `PATH`, for example `chmod +x qxp-* && sudo mv qxp-* /usr/local/bin/qxp`. The binaries are not signed with an Apple or Microsoft certificate:
+- On macOS, a downloaded binary is blocked until you run `xattr -d com.apple.quarantine /usr/local/bin/qxp`.
+- On Windows, SmartScreen may warn before the first run.
+
+### Build from source
 
 You need Rust (stable, 1.75 or later).
 
