@@ -13,12 +13,11 @@ use anyhow::{bail, ensure, Context, Result};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 use hkdf::Hkdf;
-use rand::rngs::OsRng;
 use sha2::Sha256;
-use x25519_dalek::{EphemeralSecret, PublicKey as XPublic};
+use x25519_dalek::{PublicKey as XPublic, StaticSecret};
 use zeroize::Zeroizing;
 
-use crate::identity::{Address, Identity, PublicId};
+use crate::identity::{random_secret, Address, Identity, PublicId};
 use crate::wire::{Data, MAX_HOPS, R, W};
 
 const DATA_CTX: &[u8] = b"qxp-data-v0";
@@ -152,7 +151,8 @@ fn signed_bytes(
 pub fn seal(me: &Identity, to: &PublicId, id: [u8; 16], msg: &AppMsg) -> Result<Data> {
     let dst = to.address();
     let src = me.address();
-    let eph_secret = EphemeralSecret::random_from_rng(OsRng);
+    // Used for this one packet only, then dropped (and zeroized).
+    let eph_secret = StaticSecret::from(*random_secret());
     let eph = XPublic::from(&eph_secret).to_bytes();
     let shared = eph_secret.diffie_hellman(&XPublic::from(to.x));
     ensure!(shared.was_contributory(), "recipient key is low-order");

@@ -11,7 +11,7 @@ use std::str::FromStr;
 use anyhow::{bail, Context, Result};
 use data_encoding::BASE32_NOPAD;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
-use rand::rngs::OsRng;
+use rand::{rngs::OsRng, RngCore};
 use sha2::{Digest, Sha256};
 use x25519_dalek::{PublicKey as XPublic, StaticSecret};
 
@@ -107,9 +107,10 @@ pub struct Identity {
 
 impl Identity {
     pub fn generate() -> Self {
+        let (ed, x) = (random_secret(), random_secret());
         Identity {
-            ed: SigningKey::generate(&mut OsRng),
-            x: StaticSecret::random_from_rng(OsRng),
+            ed: SigningKey::from_bytes(&ed),
+            x: StaticSecret::from(*x),
         }
     }
 
@@ -181,6 +182,13 @@ impl Identity {
         write_private(path, zeroize::Zeroizing::new(id.to_bytes()).as_ref())?;
         Ok(id)
     }
+}
+
+/// 32 bytes from the operating system's CSPRNG, wiped when dropped.
+pub(crate) fn random_secret() -> zeroize::Zeroizing<[u8; 32]> {
+    let mut b = zeroize::Zeroizing::new([0u8; 32]);
+    OsRng.fill_bytes(b.as_mut());
+    b
 }
 
 /// Write a file readable only by the owner (on Unix).

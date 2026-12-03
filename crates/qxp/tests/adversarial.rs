@@ -252,6 +252,7 @@ async fn rogue_node_cannot_flood_the_directory() {
         .await
         .unwrap();
     // 5000 validly signed announces, each from a fresh identity.
+    let t0 = Instant::now();
     for _ in 0..5000 {
         let id = Identity::generate();
         let a = Announce::originate(&id, 1, "sybil", [0; 32]);
@@ -261,8 +262,15 @@ async fn rogue_node_cannot_flood_the_directory() {
     }
     tokio::time::sleep(Duration::from_millis(500)).await;
     let known = b.status().known;
+    // The link may introduce a burst of 1000 identities plus 10 per second.
+    // Slow machines take longer to sign 5000 announces, so the bound
+    // depends on how long the flood lasted.
+    let allowed = 1000 + (10.0 * t0.elapsed().as_secs_f64()).ceil() as usize + 2;
     assert!(known > 500, "announces were not processed at all ({known})");
-    assert!(known <= 1_100, "directory grew to {known}");
+    assert!(
+        known <= allowed,
+        "directory grew to {known}, budget allows {allowed}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

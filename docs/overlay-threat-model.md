@@ -72,3 +72,4 @@ STRIDE category in brackets: **S**poofing, **T**ampering, **R**epudiation, **I**
 
 - 2026-12-03: First version, written with link encryption, abuse limits and contacts-only mode.
 - 2026-12-03: T11 updated and T24 added for hash-chain hop counts and receipt-driven multipath (ADR-0029).
+- 2026-12-03: T22 in practice: the new CI audit flagged RUSTSEC-2026-0620 (`curve25519-dalek` 4.1.3, AVX-512 scalar multiplication bug). Fixed by moving to `ed25519-dalek` and `x25519-dalek` 3.0, which use the patched `curve25519-dalek` 5.1.
