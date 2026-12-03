@@ -1,8 +1,45 @@
 # QAI
 
-**An open computational exchange for classical, AI and quantum services.**
+**A network that works with or without the internet, and an open computational exchange on top of it.**
 
-> **Status: research, Phase 0. Nothing is implemented.** There is no code, no running network and no release. Everything here is a design, a model or an experiment, and the authors are the only people who have reviewed it so far. See [known limitations](docs/limitations.md).
+> **Status:**
+> - **QXP overlay: a working prototype (0.1.0).** You can run it today. See [getting started](docs/getting-started.md).
+> - **VCX exchange: research (Phase 0).** Not implemented.
+>
+> Nothing has been reviewed by anyone other than the authors. See [known limitations](docs/limitations.md).
+
+## Use it now: the QXP overlay
+
+The QXP overlay is a self-addressed network ([ADR-0027](docs/adr/0027-offline-capable-overlay.md)):
+- **Addresses come from keys.** No ISP, DNS, certificate authority or central server is involved.
+- **Messages and pages are end-to-end encrypted** and relayed hop by hop.
+- **Routes are learned automatically**, and are repaired when a node disappears.
+- **Messages wait** while the recipient is unreachable.
+- **It runs anywhere nodes share a link:** a Wi-Fi router with no internet, a cable, or the internet itself.
+
+```bash
+cargo build --release
+```
+
+```bash
+target/release/qxp run --name alice
+```
+
+Then open http://127.0.0.1:4280/ for your inbox, the send box, the nodes you can reach and a site browser. On a LAN, nodes find each other automatically; elsewhere, add `--peer HOST:4242`. Put files in `~/.qxp/site/` to publish a website that others open at `http://127.0.0.1:4280/qxp/<your-address>/`.
+
+Tests (19: unit, plus multi-node integration over loopback):
+
+```bash
+cargo test
+```
+
+**What it does not do yet:**
+- It hides content, not metadata: relays see who talks to whom.
+- Routing trusts relays.
+- Queued messages are lost on restart.
+- LAN discovery has not been verified on a real LAN.
+
+Full list: [limitations §8](docs/limitations.md#8-qxp-overlay-prototype). Plan: [ROADMAP Track O](ROADMAP.md#track-o-qxp-overlay-network--prototype-running).
 
 ## What this is
 
@@ -21,6 +58,7 @@ The proposal is called the **Verifiable Computational Exchange (VCX)**. Its core
   - statistically consistent;
   - proven.
 - **Not a new format.** [Experiment X8](research/experiments/0002-x8-composition/README.md) found that VCX can be expressed as a **profile of existing standards**: in-toto/SLSA, IETF RATS (EAT, AR4SI, EAR) and SCITT. What QAI adds is the set of binding, applicability and reporting rules, plus their evaluation. Whether to keep a native encoding is open ([ADR-0026](docs/adr/0026-vcx-as-profile.md)).
+- **Not a replacement for physical links.** QXP needs some shared link between nodes; it removes the dependence on ISPs and central services, not on cables or radio.
 - **Not quantum networking.** The quantum part is a compute-service interface with honest labelling of simulators. QAI does no quantum communication.
 
 ## Results so far
@@ -48,13 +86,15 @@ We are looking for reviewers in distributed systems and formal methods, applied 
 
 | Path | Contents |
 |---|---|
+| [`crates/qxp/`](crates/qxp/) | **QXP overlay** (Rust): identity, links, routing, E2E encryption, messaging, sites, gateway, CLI |
+| [`docs/getting-started.md`](docs/getting-started.md) | Install and use the overlay |
 | [`docs/vision.md`](docs/vision.md) | Problem, aims and stages |
 | [`docs/architecture.md`](docs/architecture.md) | Architecture: identity, discovery, VCX, protocol, quantum interface |
 | [`docs/threat-model.md`](docs/threat-model.md) | Threats, trust assumptions, invariants |
 | [`docs/limitations.md`](docs/limitations.md) | What QAI does not and cannot claim (normative for all project text) |
 | [`docs/terminology.md`](docs/terminology.md) | Terms, including those shared with SCITT and RATS |
 | [`docs/research-agenda.md`](docs/research-agenda.md) | Research questions, hypotheses, experiments |
-| [`docs/adr/`](docs/adr/README.md) | Architecture Decision Records 0001–0026 |
+| [`docs/adr/`](docs/adr/README.md) | Architecture Decision Records 0001–0027 |
 | [`docs/phase-0-acceptance-report.md`](docs/phase-0-acceptance-report.md) | Phase 0 results, risks and recommendations |
 | [`spec/`](spec/README.md) | Draft CDDL schemas, examples, negative test vectors |
 | [`rfcs/`](rfcs/) | Draft protocol RFCs |

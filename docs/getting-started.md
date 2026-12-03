@@ -1,0 +1,136 @@
+# Getting started with the QXP overlay
+
+QXP is a network that does not need an ISP, DNS, certificate authorities or any central server. Each computer running `qxp` gets an address derived from its own keys. Messages and web pages travel end-to-end encrypted, hop by hop, between nodes. Two laptops on a Wi-Fi router with no internet connection can use it, and so can nodes anywhere on the internet.
+
+> **Status: prototype (0.1.0).** It works and is tested, but it has not been security-reviewed. Read the [limitations](limitations.md#8-qxp-overlay-prototype) before relying on it.
+
+## 1. Build
+
+You need Rust (stable, 1.75 or later).
+
+```bash
+cargo build --release
+```
+
+The binary is `target/release/qxp`. Copy it anywhere on your `PATH`.
+
+## 2. Start a node
+
+```bash
+qxp run --name alice
+```
+
+Output:
+
+```
+QXP node running
+  address : pmvxyspuliqytghzfqwk6x3eym
+  links on: tcp port 4242 (LAN peers find each other automatically)
+  site dir: /Users/alice/.qxp/site
+  open    : http://127.0.0.1:4280/
+```
+
+- **address**: your node's permanent address. It is derived from keys stored in `~/.qxp/identity.key`. Give it to people who want to reach you. Keep the key file private: whoever holds it *is* this address.
+- **open**: a web app in your browser that shows your inbox, a send box, the nodes you can reach, and a site browser.
+
+## 3. Connect nodes
+
+**On the same LAN (no internet needed):** start `qxp run` on each machine. The nodes find each other with UDP broadcast and multicast on port 4243, then link over TCP port 4242. Allow both ports in your firewall.
+
+**Anywhere else, or if discovery is blocked:** point one node at another:
+
+```bash
+qxp run --name bob --peer 192.168.1.20:4242
+```
+
+You can also add a peer while a node is running:
+
+```bash
+qxp connect 192.168.1.20:4242
+```
+
+You do not need a link to every node. If A links to B and B links to C, then A can reach C through B. Routes are learned automatically and repair themselves when a relay disappears.
+
+## 4. Send messages
+
+```bash
+qxp send m7zv7hvu3g6l3qlgvyasmvkzeq "hello from alice"
+```
+
+```bash
+qxp inbox
+```
+
+The message is encrypted for the recipient's key. Relays cannot read it. If there is currently no path to the recipient, the message waits at the last node that has a path toward them, and goes out when a path appears. The sender's web app shows **delivered ✓** once the recipient's receipt comes back.
+
+## 5. Publish a website
+
+Put files in `~/.qxp/site/`, for example `index.html`. Other nodes can then open it in an ordinary browser through their own gateway:
+
+```
+http://127.0.0.1:4280/qxp/<your-address>/
+```
+
+Or from the command line:
+
+```bash
+qxp get pmvxyspuliqytghzfqwk6x3eym/index.html
+```
+
+Sites are static: HTML, CSS, images, text and PDF, up to 768 KiB per file. Scripts on overlay pages are disabled by the gateway, and pages cannot load anything from the regular internet.
+
+## 6. Commands
+
+| Command | What it does |
+|---|---|
+| `qxp run [--name N] [--peer HOST:PORT]... [--listen ADDR] [--gateway ADDR] [--site DIR] [--no-discovery] [-v]` | Run a node in the foreground |
+| `qxp id` | Print your address |
+| `qxp status` | Show links, reachable nodes and queued packets |
+| `qxp send ADDRESS TEXT...` | Send an encrypted message |
+| `qxp inbox` | List received messages |
+| `qxp get ADDRESS[/path] [-o FILE]` | Fetch a file from a node's site |
+| `qxp connect HOST:PORT` | Link to another node now |
+
+Use `--data DIR` (or set `QXP_HOME`) to run several nodes on one machine. Give each its own `--listen` and `--gateway` port.
+
+## 7. Files
+
+| File in `~/.qxp/` | Contents |
+|---|---|
+| `identity.key` | Your secret keys (mode 0600). Back it up; losing it means losing your address |
+| `inbox.jsonl` | Received messages, one JSON object per line |
+| `directory.json` | Public keys and names of nodes you have seen |
+| `gateway.json` | Port and access token of the running node's local gateway (mode 0600) |
+| `site/` | Your published website |
+
+## 8. Try it on one machine
+
+Run each node in its own terminal.
+
+Terminal 1:
+
+```bash
+qxp --data /tmp/qa run --name bob --listen 127.0.0.1:5001 --gateway 127.0.0.1:5101 --no-discovery
+```
+
+Terminal 2:
+
+```bash
+qxp --data /tmp/qb run --name alice --listen 127.0.0.1:5002 --gateway 127.0.0.1:5102 --no-discovery --peer 127.0.0.1:5001
+```
+
+Terminal 3:
+
+```bash
+qxp --data /tmp/qc run --name carol --listen 127.0.0.1:5003 --gateway 127.0.0.1:5103 --no-discovery --peer 127.0.0.1:5001
+```
+
+Then, in a fourth terminal, send a message from alice to carol. It travels through bob:
+
+```bash
+qxp --data /tmp/qb send $(qxp --data /tmp/qc id) "hi carol"
+```
+
+```bash
+qxp --data /tmp/qc inbox
+```

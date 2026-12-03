@@ -1,0 +1,297 @@
+//! `qxp`: run a QXP overlay node and talk to it.
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{bail, Context, Result};
+use clap::{Parser, Subcommand};
+use qxp::identity::Identity;
+use qxp::{gateway, Address, Config, Node};
+
+#[derive(Parser)]
+#[command(
+    name = "qxp",
+    version,
+    about = "QXP overlay node: a self-addressed network that works with or without the internet"
+)]
+struct Cli {
+    /// Data directory (identity, inbox, site). Default: $QXP_HOME or ~/.qxp
+    #[arg(long, global = true)]
+    data: Option<PathBuf>,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Run the node (foreground).
+    Run {
+        /// Label shown to others. Not unique, not trusted.
+        #[arg(long, default_value = "")]
+        name: String,
+        /// TCP address to accept links on.
+        #[arg(long, default_value = "0.0.0.0:4242")]
+        listen: SocketAddr,
+        /// Peer to keep a link to (host:port). Repeatable.
+        #[arg(long = "peer")]
+        peers: Vec<String>,
+        /// Disable LAN discovery.
+        #[arg(long)]
+        no_discovery: bool,
+        /// UDP port for LAN discovery.
+        #[arg(long, default_value_t = 4243)]
+        discovery_port: u16,
+        /// Local web gateway address (loopback only).
+        #[arg(long, default_value = "127.0.0.1:4280")]
+        gateway: SocketAddr,
+        /// Directory to publish as this node's site. Default: <data>/site
+        #[arg(long)]
+        site: Option<PathBuf>,
+        /// Seconds between announces.
+        #[arg(long, default_value_t = 60)]
+        announce_secs: u64,
+        /// Log link and routing events.
+        #[arg(short, long)]
+        verbose: bool,
+    },
+    /// Print this node's address (creates an identity if none exists).
+    Id,
+    /// Show links, reachable nodes and queue (needs a running node).
+    Status,
+    /// Show received messages.
+    Inbox,
+    /// Send an end-to-end encrypted message.
+    Send { to: String, text: Vec<String> },
+    /// Fetch a file from a node's site: ADDRESS[/path].
+    Get {
+        target: String,
+        /// Write the body to this file instead of stdout.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Link to another node by host:port (kept up until the node stops).
+    Connect { target: String },
+}
+
+fn data_dir(cli: &Option<PathBuf>) -> PathBuf {
+    if let Some(d) = cli {
+        return d.clone();
+    }
+    if let Ok(d) = std::env::var("QXP_HOME") {
+        return PathBuf::from(d);
+    }
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_else(|_| ".".into());
+    PathBuf::from(home).join(".qxp")
+}
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let dir = data_dir(&cli.data);
+    match cli.cmd {
+        Cmd::Run {
+            name,
+            listen,
+            peers,
+            no_discovery,
+            discovery_port,
+            gateway,
+            site,
+            announce_secs,
+            verbose,
+        } => {
+            let cfg = Config {
+                data_dir: dir,
+                name,
+                listen,
+                peers,
+                discovery: (!no_discovery).then_some(discovery_port),
+                site_dir: site,
+                announce_interval: Duration::from_secs(announce_secs.max(1)),
+                verbose,
+            };
+            run(cfg, gateway)
+        }
+        Cmd::Id => {
+            let id = Identity::load_or_create(&dir.join("identity.key"))?;
+            println!("{}", id.address());
+            Ok(())
+        }
+        Cmd::Status => {
+            let v = api(&dir, "GET", "/api/status", None)?;
+            print_status(&v);
+            Ok(())
+        }
+        Cmd::Inbox => {
+            let v = api(&dir, "GET", "/api/inbox", None)?;
+            let items = v.as_array().cloned().unwrap_or_default();
+            if items.is_empty() {
+                println!("(no messages)");
+            }
+            for m in items {
+                let name = m["from_name"].as_str().unwrap_or("");
+                println!(
+                    "from {} {}",
+                    m["from"].as_str().unwrap_or("?"),
+                    if name.is_empty() {
+                        String::new()
+                    } else {
+                        format!("({name})")
+                    }
+                );
+                println!("  {}", m["text"].as_str().unwrap_or(""));
+            }
+            Ok(())
+        }
+        Cmd::Send { to, text } => {
+            let to: Address = to.parse()?;
+            let body = serde_json::json!({ "to": to.to_string(), "text": text.join(" ") });
+            let v = api(&dir, "POST", "/api/send", Some(body))?;
+            println!("queued message {}", v["msg_id"].as_str().unwrap_or("?"));
+            Ok(())
+        }
+        Cmd::Get { target, output } => {
+            let (addr, path) = match target.split_once('/') {
+                Some((a, p)) => (a.to_string(), format!("/{p}")),
+                None => (target.clone(), "/".to_string()),
+            };
+            let addr: Address = addr.parse()?;
+            let (status, body) = http(&dir, "GET", &format!("/qxp/{addr}{path}"), None)?;
+            match output {
+                Some(f) => std::fs::write(&f, &body)?,
+                None => std::io::stdout().write_all(&body)?,
+            }
+            if status != 200 {
+                bail!("status {status}");
+            }
+            Ok(())
+        }
+        Cmd::Connect { target } => {
+            api(
+                &dir,
+                "POST",
+                "/api/connect",
+                Some(serde_json::json!({ "target": target })),
+            )?;
+            println!("dialing {target}");
+            Ok(())
+        }
+    }
+}
+
+#[tokio::main]
+async fn run(cfg: Config, gw: SocketAddr) -> Result<()> {
+    let site_dir = cfg
+        .site_dir
+        .clone()
+        .unwrap_or_else(|| cfg.data_dir.join("site"));
+    let node = Arc::new(Node::start(cfg).await?);
+    let g = gateway::start(node.clone(), gw).await?;
+    println!("QXP node running");
+    println!("  address : {}", node.address());
+    println!(
+        "  links on: tcp port {} (LAN peers find each other automatically)",
+        node.listen_port()
+    );
+    println!("  site dir: {}", site_dir.display());
+    println!("  open    : http://127.0.0.1:{}/", g.port);
+    tokio::signal::ctrl_c().await?;
+    println!("stopping");
+    node.shutdown();
+    Ok(())
+}
+
+fn gateway_info(dir: &Path) -> Result<(u16, String)> {
+    let p = dir.join("gateway.json");
+    let b = std::fs::read(&p).with_context(|| {
+        format!(
+            "no running node found ({} missing); start one with `qxp run`",
+            p.display()
+        )
+    })?;
+    let v: serde_json::Value = serde_json::from_slice(&b)?;
+    let port = v["port"].as_u64().context("bad gateway.json")? as u16;
+    let token = v["token"].as_str().context("bad gateway.json")?.to_string();
+    Ok((port, token))
+}
+
+fn http(
+    dir: &Path,
+    method: &str,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<(u16, Vec<u8>)> {
+    let (port, token) = gateway_info(dir)?;
+    let mut s = TcpStream::connect(("127.0.0.1", port)).with_context(|| {
+        format!("cannot reach the node's gateway on port {port}; is `qxp run` running?")
+    })?;
+    s.set_read_timeout(Some(Duration::from_secs(60)))?;
+    let body = body.map(|b| b.to_string()).unwrap_or_default();
+    write!(
+        s,
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-QXP-Token: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )?;
+    let mut resp = Vec::new();
+    s.read_to_end(&mut resp)?;
+    let split = resp
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .context("bad response")?;
+    let head = String::from_utf8_lossy(&resp[..split]);
+    let status: u16 = head
+        .split(' ')
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .context("bad status line")?;
+    Ok((status, resp[split + 4..].to_vec()))
+}
+
+fn api(
+    dir: &Path,
+    method: &str,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<serde_json::Value> {
+    let (status, b) = http(dir, method, path, body)?;
+    let v: serde_json::Value = serde_json::from_slice(&b).context("bad JSON from node")?;
+    if status != 200 {
+        bail!("{}", v["error"].as_str().unwrap_or("request failed"));
+    }
+    Ok(v)
+}
+
+fn print_status(v: &serde_json::Value) {
+    let s = &v["status"];
+    println!(
+        "address {}  {}",
+        s["address"].as_str().unwrap_or("?"),
+        s["name"].as_str().unwrap_or("")
+    );
+    println!("links:");
+    for l in s["links"].as_array().into_iter().flatten() {
+        println!(
+            "  {} {:<16} via {}",
+            l["peer"].as_str().unwrap_or("?"),
+            l["name"].as_str().unwrap_or(""),
+            l["remote"].as_str().unwrap_or("?")
+        );
+    }
+    println!("reachable:");
+    for r in s["routes"].as_array().into_iter().flatten() {
+        println!(
+            "  {} {:<16} {} hops",
+            r["addr"].as_str().unwrap_or("?"),
+            r["name"].as_str().unwrap_or(""),
+            r["hops"]
+        );
+    }
+    println!(
+        "known identities: {}   queued packets: {}",
+        s["known"], s["queued"]
+    );
+}

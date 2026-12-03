@@ -39,6 +39,7 @@ These ADRs were split out of [architecture §15](../architecture.md#15-initial-a
 | [0024](0024-consumed-id-retention.md) | Consumed agreement-ids are retained until validity end plus skew; records may be garbage-collected | Proposed |
 | [0025](0025-artifact-mismatch-handling.md) | On workload-digest mismatch, consume the agreement and emit a Failed statement | Proposed |
 | [0026](0026-vcx-as-profile.md) | Represent VCX objects natively, or as a profile of in-toto/SLSA, EAR and SCITT (open; found by experiment X8) | Proposed |
+| [0027](0027-offline-capable-overlay.md) | Build QXP as an offline-capable overlay network, and start implementing it (founder decision D7) | Accepted |
 
 ## Template
 

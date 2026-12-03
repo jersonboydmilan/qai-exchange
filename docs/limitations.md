@@ -9,7 +9,9 @@ This document is normative for project communication. README files, talks, paper
 
 ## 0. Implementation status
 
-As of this document's date, **QAI has no implementation.** No code, no tests, no benchmarks, no running network. Every capability described anywhere in the repository is planned unless the [ROADMAP](../ROADMAP.md) marks it as implemented *and* tests for it exist and pass in CI.
+**Updated 2026-12-03.** The only implemented component is the **QXP overlay prototype** (`crates/qxp`, version 0.1.0): node identity, links, routing, store-and-forward, encrypted messaging, static sites and a local web gateway. Its limits are in §8. Its tests run locally with `cargo test`. No CI exists yet, so by the roadmap's reporting rule no test is "passing" in the CI sense.
+
+**The VCX exchange has no implementation.** Agreements, execution, evidence, verifier and quantum backend are all unbuilt. Every VCX capability described in the repository is planned.
 
 ## 1. Evidence and verification
 
@@ -62,3 +64,20 @@ As of this document's date, **QAI has no implementation.** No code, no tests, no
 1. **Licensing is decided but not yet in force.** Apache-2.0 for code and CC BY 4.0 for specifications were chosen on 2026-11-29 (ROADMAP D3), conditional on legal review. No LICENSE files exist yet. Until they do, the repository grants no license.
 2. **Founder-led governance** is a single point of decision-making until the governance model evolves (see GOVERNANCE.md when written).
 3. **Trademark clearance** for "QAI" and the final protocol name has not been done.
+
+## 8. QXP overlay prototype
+
+These apply to `crates/qxp` 0.1.0 ([ADR-0027](adr/0027-offline-capable-overlay.md)).
+
+1. **It needs some physical link.** QXP removes the dependence on ISPs, DNS, certificate authorities and central servers. It does not create connectivity. Nodes must share some IP network: a LAN, ad-hoc Wi-Fi, a cable, or the internet. Non-IP links (LoRa, serial, Bluetooth) are not implemented.
+2. **No link-layer encryption.** Payloads are end-to-end encrypted and signed. Packet headers are not. Anyone who can observe a link, and every relay, sees the source and destination addresses, sizes and timing. QXP provides **no anonymity**.
+3. **Routing trusts relays.** Announces are signed by their origin, but the hop count is not, so a malicious relay can advertise short routes and drop traffic (blackhole), or flood announces. No reputation system, rate limiting or multipath exists.
+4. **No Sybil resistance or spam control.** Anyone can create any number of addresses. Any node that knows your address can fill your inbox. A node remembers at most 10,000 identities and ignores announces beyond that, so a flood of fresh keys can crowd out real nodes.
+5. **Names are not identities.** The `--name` label is self-chosen and unverified, and two nodes can share a name. Only the 26-character address identifies a node. Confirm addresses out of band.
+6. **Store-and-forward is volatile and bounded.** Queued packets live in memory: at most 4096 packets and 64 MiB per node, each held for at most 24 h, and lost when the node restarts. Messages to a node that never comes back are never delivered. The sender's "pending" status does not expire.
+7. **No forward secrecy for stored keys.** Each message uses a fresh ephemeral key on the sender's side, but it is encrypted to the recipient's long-term X25519 key. If that key is stolen, all past captured traffic to it can be read.
+8. **Scale.** Every announce is flooded to every node every 60 s. This is suitable for tens to low hundreds of nodes, not for the size of the internet. No performance measurements exist.
+9. **Sites are small and static.** Files are limited to 768 KiB each. The gateway blocks scripts and external resources on overlay pages. There is no search and no naming system beyond addresses.
+10. **LAN discovery is unverified.** It sends UDP broadcast and multicast beacons on port 4243. These could not be tested in the development environment, which blocked broadcast and multicast loopback. Explicit `--peer` links are tested. Some networks (guest Wi-Fi, client isolation) block discovery entirely.
+11. **Wire format v0 is unstable** and is not the CBOR/COSE encoding of ADR-0003. Expect incompatible changes.
+12. **Not reviewed.** No independent security review of the overlay has taken place. The local gateway's protections are untested against a determined local attacker: loopback-only binding, `Host` header check, access token, and CSP sandbox for overlay content.

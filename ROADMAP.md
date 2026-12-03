@@ -5,7 +5,7 @@
 | Status | Draft v0.1 |
 | Date | 2026-11-29 |
 | Current phase | **Phase 0 (Research and Validation), extended with a formal and architectural review.** Phase 1 is **not approved**. Formal artifacts drafted early are used as Phase 0 review inputs. See the [Phase 0 acceptance report](docs/phase-0-acceptance-report.md) |
-| Implemented capabilities | **None** |
+| Implemented capabilities | **QXP overlay prototype 0.1.0** ([ADR-0027](docs/adr/0027-offline-capable-overlay.md)): self-addressed, end-to-end encrypted overlay network with messaging, static sites and a browser gateway. VCX: none |
 
 No calendar dates are given. Phases are gated by **acceptance criteria**, not time. A phase is complete only when every criterion is met and checked by someone other than its author. Phases are not skipped to produce code sooner.
 
@@ -41,6 +41,31 @@ From Phase 3 on, CI MUST run:
 - a reproducible-build check (two builds, identical hashes, for release artifacts).
 
 **Reporting rules:** a test is "passing" only if CI executed it. No performance figure is published without harness and raw data.
+
+---
+
+## Track O: QXP overlay network 🟨 (prototype running)
+
+**Objective:** a network people can use with or without the internet. Addresses come from keys, all content is end-to-end encrypted, routing is learned rather than assigned, and the network works on a LAN with no upstream. Decided by D7 ([ADR-0027](docs/adr/0027-offline-capable-overlay.md)). This track is **not** gated on Phase 0. The VCX phases below keep their gates.
+
+| Milestone | Status |
+|---|---|
+| O1. Identity, key-derived addresses, link handshake with key-possession proof | ✅ implemented, unit-tested |
+| O2. Signed flooded announces, distance-vector routing, route repair on link loss | ✅ implemented, integration-tested (multi-hop, ring dedup, failover) |
+| O3. End-to-end encryption (X25519, HKDF-SHA256, ChaCha20-Poly1305) with sender signatures | ✅ implemented, tamper and spoofing tests |
+| O4. Store-and-forward queue | ✅ in memory; tested with recipient offline and back |
+| O5. Messaging with delivery receipts; static sites; local browser gateway and CLI | ✅ implemented, tested, smoke-run with 3 processes |
+| O6. LAN discovery (UDP broadcast and multicast) | 🟨 implemented, **not verified** on a real LAN |
+| O7. Two-machine test on a LAN with no upstream, recorded | ⬜ |
+| O8. CI (fmt, clippy, tests) and reproducible release binaries | ⬜ |
+| O9. Persistent queue; delivery retry and expiry on the sender side | ⬜ |
+| O10. Link encryption and authenticated route metrics (blackhole resistance) | ⬜ |
+| O11. Non-IP links: serial, LoRa (e.g. via Reticulum-compatible interfaces), Bluetooth | ⬜ |
+| O12. Large files (chunking), content-addressed mirroring, names (petnames or signed name records) | ⬜ |
+| O13. VCX jobs over the overlay (connects Track O to Phases 3–4) | ⬜ |
+| O14. Independent security review | ⬜ |
+
+**Acceptance for "usable" (O-alpha):** O7, O8 and O9 done; a person with no prior contact installs it on two machines from [getting started](docs/getting-started.md) alone, exchanges messages and opens a site, and their report is recorded.
 
 ---
 
@@ -194,6 +219,7 @@ From Phase 3 on, CI MUST run:
 | D4 | Policy engine | Cedar / native | Spike both in Phase 1. Decide by ADR-0008 |
 | D5 | Simulator | In-tree / existing crate | Decide by correctness evidence (ADR-0007) |
 | D6 | A2A mapping timing | Alpha / Beta | Beta (focus) |
+| **D7** | Goal: usable alternative to the internet | Offline-capable overlay / alternative to cloud compute only / stay in Phase 0 | ✅ **Decided 2026-12-03: offline-capable overlay.** Build the QXP overlay now; the gate is lifted for the overlay only. Recorded as [ADR-0027](docs/adr/0027-offline-capable-overlay.md). Amends D2 and vision §4 |
 
 ## Contribution tracks
 
