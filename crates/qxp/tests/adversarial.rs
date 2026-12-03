@@ -245,6 +245,8 @@ async fn rogue_node_cannot_flood_the_directory() {
     let dir = TempDir::new().unwrap();
     let b = start(&dir, "bob", vec![]).await;
     let rogue = Identity::generate();
+    // The link's identity budget starts when it comes up, so time from here.
+    let t0 = Instant::now();
     let s = TcpStream::connect(("127.0.0.1", b.listen_port()))
         .await
         .unwrap();
@@ -252,7 +254,6 @@ async fn rogue_node_cannot_flood_the_directory() {
         .await
         .unwrap();
     // 5000 validly signed announces, each from a fresh identity.
-    let t0 = Instant::now();
     for _ in 0..5000 {
         let id = Identity::generate();
         let a = Announce::originate(&id, 1, "sybil", [0; 32]);
@@ -260,13 +261,17 @@ async fn rogue_node_cannot_flood_the_directory() {
             break;
         }
     }
+    // The node reads the flood at its per-link frame rate, so it may still
+    // be working through it. The whole burst of 1000 must get in.
+    wait_until("the identity burst is accepted", || {
+        b.status().known >= 1000
+    })
+    .await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     let known = b.status().known;
-    // The link may introduce a burst of 1000 identities plus 10 per second.
-    // Slow machines take longer to sign 5000 announces, so the bound
-    // depends on how long the flood lasted.
+    // Beyond the burst, the link may add 10 identities per second for as
+    // long as it has been up (plus bob's own entry and the rogue's).
     let allowed = 1000 + (10.0 * t0.elapsed().as_secs_f64()).ceil() as usize + 2;
-    assert!(known > 500, "announces were not processed at all ({known})");
     assert!(
         known <= allowed,
         "directory grew to {known}, budget allows {allowed}"
