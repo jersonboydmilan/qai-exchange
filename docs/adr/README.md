@@ -42,6 +42,7 @@ These ADRs were split out of [architecture §15](../architecture.md#15-initial-a
 | [0027](0027-offline-capable-overlay.md) | Build QXP as an offline-capable overlay network, and start implementing it (founder decision D7) | Accepted |
 | [0028](0028-overlay-link-security-and-abuse-limits.md) | Encrypt overlay links (Noise NN + Ed25519 binding) and bound what a peer can make a node do | Accepted |
 | [0029](0029-blackhole-resistant-routing.md) | Hop-count hash chains and receipt-driven multipath to resist blackhole relays | Accepted |
+| [0030](0030-serial-and-radio-links.md) | Links over serial ports and radio modems, for machines with no IP network | Accepted |
 
 ## Template
 

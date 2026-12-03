@@ -82,6 +82,8 @@ You can also add a peer while a node is running:
 qxp connect 192.168.1.20:4242
 ```
 
+**With no IP network at all**, link two nodes over a serial cable or a radio: `qxp run --serial /dev/ttyUSB0:57600`. See [§11](#11-robots-drones-and-sensors-serial-and-radio-links).
+
 You do not need a link to every node. If A links to B and B links to C, then A can reach C through B. Routes are learned automatically and repair themselves when a relay disappears.
 
 ## 4. Send messages
@@ -124,7 +126,7 @@ Sites are static: HTML, CSS, images, text and PDF, up to 768 KiB per file. Scrip
 
 | Command | What it does |
 |---|---|
-| `qxp run [--name N] [--peer HOST:PORT]... [--listen ADDR] [--gateway ADDR] [--site DIR] [--no-discovery] [--contacts-only] [-v]` | Run a node in the foreground |
+| `qxp run [--name N] [--peer HOST:PORT]... [--serial PATH[:BAUD][,rate=N]]... [--listen ADDR] [--gateway ADDR] [--site DIR] [--no-discovery] [--contacts-only] [-v]` | Run a node in the foreground |
 | `qxp id` | Print your address |
 | `qxp status` | Show links, reachable nodes and queued packets |
 | `qxp send ADDRESS TEXT...` | Send an encrypted message |
@@ -210,3 +212,37 @@ qxp fieldtest --name kitchen-laptop --expect 1 --out report.md
 The test uses its own identity in a `fieldtest/` folder under your data directory, so it does not touch your normal address or inbox. To test with no internet, unplug the router's uplink, or connect the machines with a switch, a cable, or a phone hotspot with mobile data off. If discovery is blocked on your network, add `--peer OTHER-IP:4242`.
 
 Please send reports from real networks: the project has so far run this only on virtual machines ([O7 report](../research/experiments/0003-o7-lan-field-test/README.md)).
+
+## 11. Robots, drones and sensors: serial and radio links
+
+A machine with no IP network can still join: a robot with a telemetry radio to its base, a sensor with a LoRa module, a controller on a serial cable. Give `qxp run` the serial port:
+
+```bash
+qxp run --name rover-1 --serial /dev/ttyUSB0:57600
+```
+
+On the other end (the base station, which may also have IP links to the rest of the network):
+
+```bash
+qxp run --name base --serial /dev/ttyUSB0:57600 --peer ops.example.net:4242
+```
+
+Now `rover-1` and every node the base can reach see each other. Messages, receipts and small sites go end to end encrypted, through the radio and on over IP. `qxp status` lists the link as `via serial /dev/ttyUSB0`. The format is `PATH[:BAUD][,rate=BYTES_PER_SEC]`; repeat `--serial` for several ports. On Windows the path is `COM3`; on macOS `/dev/cu.usbserial-…`.
+
+| Hardware | What to set |
+|---|---|
+| USB serial cable or UART between two machines | The same baud on both ends, e.g. `/dev/ttyUSB0:115200` (the default baud) |
+| Drone telemetry radio (SiK, RFD900) | The radio's serial speed, usually `:57600`. Its air rate is about the same |
+| LoRa module in transparent (UART) mode | The UART speed, and `rate=` set to the **air** rate in bytes per second, which is far lower. For example `:9600,rate=300`. Too high a rate overflows the module and loses data |
+| Bluetooth serial (SPP) | Pair it in the OS first, then use the serial device it creates (`/dev/rfcomm0`, `/dev/cu.<name>`, `COM5`) |
+
+`rate` defaults to baud ÷ 10. Set it lower to stay within your band's duty-cycle rules: QXP does not know them.
+
+What to expect:
+- **One peer per port.** A radio link connects exactly two nodes. Three radios on one channel do not form a mesh; build chains instead (robot → base → relay), or give the base one radio per robot.
+- **Slow but steady.** At 9600 baud a short message takes about a third of a second. Lost or garbled bytes cost only the damaged message, which is sent again until its receipt comes back. Out of range: the link drops after 30 s and comes back by itself; messages wait and are delivered then.
+- **Small frames only.** Site files bigger than about 8 seconds of air time do not cross the radio. Keep robot status pages small.
+- **IP first, radio as fallback.** When two nodes share both an IP link and a radio, traffic uses IP and moves to the radio if IP goes down.
+- **Another station on the channel cannot take over a working link**, but it can jam it, and anyone in range can see that you transmit and roughly where from.
+
+A program on the robot can also run a link over a stream it already owns, such as a radio driver or a socket: `Node::attach_stream(label, stream, rate)` in the `qxp` library. Design and limits: [ADR-0030](adr/0030-serial-and-radio-links.md), [limitations §8.14](limitations.md#8-qxp-overlay-prototype).

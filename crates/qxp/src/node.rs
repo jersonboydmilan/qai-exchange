@@ -43,6 +43,7 @@ use tokio::task::JoinHandle;
 use crate::e2e::{self, AppMsg, MAX_TEXT};
 use crate::identity::{write_private, Address, Identity, PublicId};
 use crate::link::{self, Established};
+use crate::serial;
 use crate::site::{self, Page};
 use crate::wire::{Announce, Data, Frame, MAX_NAME};
 
@@ -92,6 +93,12 @@ const OUTBOX_MAX: usize = 10_000;
 const PERSIST_EVERY: Duration = Duration::from_secs(2);
 /// Header of `queue.bin`.
 const QUEUE_MAGIC: &[u8; 8] = b"QXPQUE1\n";
+/// Extra hops charged to a path over a serial or radio link, so a node
+/// prefers a fast IP link and falls back to the radio when it is the only
+/// way (ADR-0030).
+const SERIAL_COST: u8 = 3;
+
+mod serial_link;
 
 /// Node configuration.
 #[derive(Clone, Debug)]
@@ -118,6 +125,9 @@ pub struct Config {
     pub ack_timeout: Duration,
     /// How long an undelivered message keeps being retried before it expires.
     pub message_ttl: Duration,
+    /// Serial ports and radio modems to run links over, as
+    /// `PATH[:BAUD][,rate=BYTES_PER_SEC]` (see [`serial::SerialSpec`]).
+    pub serial: Vec<String>,
 }
 
 impl Config {
@@ -134,6 +144,7 @@ impl Config {
             contacts_only: false,
             ack_timeout: Duration::from_secs(15),
             message_ttl: MESSAGE_TTL,
+            serial: vec![],
         }
     }
 }
@@ -192,6 +203,8 @@ pub struct LinkInfo {
     pub name: String,
     pub contact: String,
     pub remote: String,
+    /// `tcp`, or `serial` for a serial port or radio modem.
+    pub kind: &'static str,
     pub initiator: bool,
     pub up_secs: u64,
 }
@@ -284,12 +297,40 @@ struct KnownDisk {
     last_seen_ms: u64,
 }
 
+/// What a link runs over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LinkKind {
+    Tcp,
+    /// A serial port or radio modem: slow, lossy, small frames.
+    Serial {
+        max_frame: usize,
+    },
+}
+
+impl LinkKind {
+    fn name(self) -> &'static str {
+        match self {
+            LinkKind::Tcp => "tcp",
+            LinkKind::Serial { .. } => "serial",
+        }
+    }
+
+    /// Largest frame the link carries.
+    fn max_frame(self) -> usize {
+        match self {
+            LinkKind::Tcp => usize::MAX,
+            LinkKind::Serial { max_frame } => max_frame,
+        }
+    }
+}
+
 struct Link {
     peer_addr: Address,
     tx: mpsc::Sender<Vec<u8>>,
     close: Option<oneshot::Sender<()>>,
     initiator: bool,
-    remote: SocketAddr,
+    remote: String,
+    kind: LinkKind,
     since: Instant,
     /// Budget for announces of identities this node has never seen.
     new_ids: Bucket,
@@ -548,6 +589,11 @@ impl Node {
         }
         #[cfg(not(unix))]
         let _ = fresh_dir;
+        let specs = cfg
+            .serial
+            .iter()
+            .map(|s| serial::SerialSpec::parse(s))
+            .collect::<Result<Vec<_>>>()?;
         let id = Identity::load_or_create(&cfg.data_dir.join("identity.key"))?;
         let addr = id.address();
         let listener = TcpListener::bind(cfg.listen)
@@ -591,6 +637,9 @@ impl Node {
         for p in inner.cfg.peers.clone() {
             node.spawn(dial_loop(inner.clone(), p));
         }
+        for spec in &specs {
+            node.spawn(serial_link::port_loop(inner.clone(), spec.clone()));
+        }
         if let Some(port) = inner.cfg.discovery {
             match bind_discovery(port) {
                 Ok(sock) => node.spawn(discovery_loop(inner.clone(), sock, port)),
@@ -631,6 +680,23 @@ impl Node {
         self.spawn(dial_loop(self.inner.clone(), target.to_string()));
     }
 
+    /// Run a link over any byte stream that may lose or corrupt bytes: a
+    /// serial port opened by the caller, a radio modem, a Bluetooth serial
+    /// socket, or a simulated radio in tests. `rate` is the most bytes per
+    /// second to send (the radio's real air rate). The link handshakes,
+    /// re-handshakes after a peer restarts or the radio drops out, and ends
+    /// when the stream reaches end of file.
+    pub fn attach_stream<S>(&self, label: &str, stream: S, rate: u32)
+    where
+        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + 'static,
+    {
+        let inner = self.inner.clone();
+        let label = label.to_string();
+        self.spawn(async move {
+            let _ = serial_link::run(inner, label, stream, rate).await;
+        });
+    }
+
     pub fn status(&self) -> Status {
         let i = &self.inner;
         let st = i.st.lock().unwrap();
@@ -643,7 +709,8 @@ impl Node {
                 peer: l.peer_addr,
                 name: name_of(&l.peer_addr),
                 contact: contact_of(&l.peer_addr),
-                remote: l.remote.to_string(),
+                remote: l.remote.clone(),
+                kind: l.kind.name(),
                 initiator: l.initiator,
                 up_secs: l.since.elapsed().as_secs(),
             })
@@ -852,16 +919,18 @@ impl Inner {
         Announce::originate(&self.id, st.my_seq, &self.cfg.name, seed)
     }
 
+    /// Queue a frame on a link. False if the link is gone, full, or cannot
+    /// carry a frame this large (a radio link), so the caller tries another.
     fn send_link(st: &State, link: u64, bytes: Vec<u8>) -> bool {
         match st.links.get(&link) {
-            Some(l) => l.tx.try_send(bytes).is_ok(),
+            Some(l) => bytes.len() <= l.kind.max_frame() && l.tx.try_send(bytes).is_ok(),
             None => false,
         }
     }
 
     fn broadcast(st: &State, except: Option<u64>, bytes: &[u8]) {
         for (id, l) in &st.links {
-            if Some(*id) != except {
+            if Some(*id) != except && bytes.len() <= l.kind.max_frame() {
                 let _ = l.tx.try_send(bytes.to_vec());
             }
         }
@@ -903,27 +972,33 @@ impl Inner {
     }
 
     /// Usable next hops toward `dst`, best first: fewest recent delivery
-    /// failures, then latest announce, then fewest hops.
+    /// failures, then latest announce, then fewest hops (a serial or radio
+    /// link counts as `SERIAL_COST` extra hops). Returns real hop counts.
     fn next_hops(st: &State, dst: &Address) -> Vec<(u64, Address, u8)> {
         let Some(paths) = st.routes.get(dst) else {
             return vec![];
         };
         let latest = paths.iter().map(|p| p.seq).max().unwrap_or(0);
-        let mut v: Vec<(u8, bool, u8, u64, Address)> = paths
+        let mut v: Vec<(u8, bool, u8, u64, Address, u8)> = paths
             .iter()
             .filter_map(|p| {
-                let peer = st.links.get(&p.link)?.peer_addr;
+                let l = st.links.get(&p.link)?;
+                let cost = match l.kind {
+                    LinkKind::Tcp => p.hops,
+                    LinkKind::Serial { .. } => p.hops.saturating_add(SERIAL_COST),
+                };
                 Some((
-                    Self::penalty(st, dst, &peer),
+                    Self::penalty(st, dst, &l.peer_addr),
                     p.seq < latest,
-                    p.hops,
+                    cost,
                     p.link,
-                    peer,
+                    l.peer_addr,
+                    p.hops,
                 ))
             })
             .collect();
         v.sort();
-        v.into_iter().map(|(_, _, h, l, a)| (l, a, h)).collect()
+        v.into_iter().map(|(_, _, _, l, a, h)| (l, a, h)).collect()
     }
 
     /// Send a packet over the best next hop that takes it, or queue it.
@@ -1592,12 +1667,15 @@ impl Inner {
     }
 
     /// Register an authenticated link. Returns its id, or `None` if it
-    /// duplicates an existing link that wins the tie-break.
+    /// duplicates an existing TCP link that wins the tie-break. A serial
+    /// link is never a duplicate: each port is its own physical path, and
+    /// it may run beside a TCP link to the same peer.
     fn register(
         &self,
         peer: PublicId,
         initiator: bool,
-        remote: SocketAddr,
+        remote: String,
+        kind: LinkKind,
         tx: mpsc::Sender<Vec<u8>>,
         close: oneshot::Sender<()>,
     ) -> Option<u64> {
@@ -1616,7 +1694,9 @@ impl Inner {
         let dup = st
             .links
             .iter()
-            .find(|(_, l)| l.peer_addr == peer_addr)
+            .find(|(_, l)| {
+                kind == LinkKind::Tcp && l.kind == LinkKind::Tcp && l.peer_addr == peer_addr
+            })
             .map(|(id, l)| (*id, l.opener(self.addr)));
         if let Some((old_id, old_opener)) = dup {
             // Both ends apply the same rule: keep the link opened by the lower address.
@@ -1639,7 +1719,8 @@ impl Inner {
                 tx,
                 close: Some(close),
                 initiator,
-                remote,
+                remote: remote.clone(),
+                kind,
                 since: Instant::now(),
                 new_ids: Bucket::new(LINK_NEW_IDS_PER_SEC, LINK_NEW_IDS_BURST),
             },
@@ -1697,7 +1778,14 @@ async fn serve_link(
     } = est;
     let (tx, mut rx) = mpsc::channel::<Vec<u8>>(LINK_QUEUE);
     let (close_tx, mut close_rx) = oneshot::channel();
-    let Some(link_id) = inner.register(peer, initiator, remote, tx, close_tx) else {
+    let Some(link_id) = inner.register(
+        peer,
+        initiator,
+        remote.to_string(),
+        LinkKind::Tcp,
+        tx,
+        close_tx,
+    ) else {
         return Ok(()); // duplicate link, or link limit reached
     };
     let writer = tokio::spawn(async move {

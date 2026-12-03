@@ -40,6 +40,13 @@ enum Cmd {
         /// Peer to keep a link to (host:port). Repeatable.
         #[arg(long = "peer")]
         peers: Vec<String>,
+        /// Serial port or radio modem to run a link over, as
+        /// PATH[:BAUD][,rate=BYTES_PER_SEC], e.g. /dev/ttyUSB0:57600 or
+        /// COM3:9600,rate=300. Works with USB serial cables, drone telemetry
+        /// radios, LoRa modems in transparent mode and Bluetooth serial.
+        /// Point to point: one peer per port. Repeatable.
+        #[arg(long = "serial", value_parser = parse_serial)]
+        serial: Vec<String>,
         /// Disable LAN discovery.
         #[arg(long)]
         no_discovery: bool,
@@ -146,6 +153,7 @@ fn main() -> Result<()> {
             name,
             listen,
             peers,
+            serial,
             no_discovery,
             discovery_port,
             gateway,
@@ -159,6 +167,7 @@ fn main() -> Result<()> {
                 name,
                 listen,
                 peers,
+                serial,
                 discovery: (!no_discovery).then_some(discovery_port),
                 site_dir: site,
                 announce_interval: Duration::from_secs(announce_secs.max(1)),
@@ -329,12 +338,20 @@ async fn fieldtest(o: qxp::fieldtest::Options) -> Result<qxp::fieldtest::Report>
     qxp::fieldtest::run(o).await
 }
 
+/// Check a `--serial` value early, so a typo fails before the node starts.
+fn parse_serial(s: &str) -> Result<String, String> {
+    qxp::serial::SerialSpec::parse(s)
+        .map(|_| s.to_string())
+        .map_err(|e| e.to_string())
+}
+
 #[tokio::main]
 async fn run(cfg: Config, gw: SocketAddr) -> Result<()> {
     let site_dir = cfg
         .site_dir
         .clone()
         .unwrap_or_else(|| cfg.data_dir.join("site"));
+    let serial = cfg.serial.clone();
     let node = Arc::new(Node::start(cfg).await?);
     let g = gateway::start(node.clone(), gw).await?;
     println!("QXP node running");
@@ -343,6 +360,9 @@ async fn run(cfg: Config, gw: SocketAddr) -> Result<()> {
         "  links on: tcp port {} (LAN peers find each other automatically)",
         node.listen_port()
     );
+    for s in &serial {
+        println!("  serial  : {s}");
+    }
     println!("  site dir: {}", site_dir.display());
     println!("  open    : http://127.0.0.1:{}/", g.port);
     tokio::signal::ctrl_c().await?;

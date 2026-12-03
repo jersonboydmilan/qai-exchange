@@ -15,7 +15,8 @@ The QXP overlay is a self-addressed network ([ADR-0027](docs/adr/0027-offline-ca
 - **Messages and pages are end-to-end encrypted** and relayed hop by hop.
 - **Routes are learned automatically**, and are repaired when a node disappears.
 - **Messages wait** while the recipient is unreachable.
-- **It runs anywhere nodes share a link:** a Wi-Fi router with no internet, a cable, or the internet itself.
+- **It runs anywhere nodes share a link:** a Wi-Fi router with no internet, a cable, the internet itself, or a serial line or radio with no IP at all.
+- **Robots, drones and sensors can join without IP.** `--serial` runs a link over a UART, a drone telemetry radio, a LoRa modem or Bluetooth serial, so a robot behind a radio is reachable by its key from anywhere its base station connects to ([getting started §11](docs/getting-started.md#11-robots-drones-and-sensors-serial-and-radio-links)).
 
 ```bash
 cargo build --release
@@ -29,7 +30,7 @@ Release binaries for Linux, macOS and Windows will be on the releases page, with
 
 Then open http://127.0.0.1:4280/ for your inbox, the send box, the nodes you can reach and a site browser. On a LAN, nodes find each other automatically; elsewhere, add `--peer HOST:4242`. Put files in `~/.qxp/site/` to publish a website that others open at `http://127.0.0.1:4280/qxp/<your-address>/`.
 
-Tests (37: unit, multi-node integration over loopback, and adversarial tests: eavesdropper, tampering relay, garbage peer, connection flood, Sybil flood, blackhole relay, fuzzed decoders, restarts and expiry, and a two-node field test):
+Tests (48: unit, multi-node integration over loopback, and adversarial tests: eavesdropper, tampering relay, garbage peer, connection flood, Sybil flood, blackhole relay, fuzzed decoders, restarts and expiry, a two-node field test, and simulated lossy radio links including a robot–radio–base–TCP–operator chain and an intruder on the radio channel):
 
 ```bash
 cargo test
@@ -40,6 +41,7 @@ cargo test
 - A malicious relay is routed around only if another honest path exists; retries add delay.
 - No independent security review. What is defended, and what is not: [overlay threat model](docs/overlay-threat-model.md).
 - Messages to a node that stays offline more than 7 days expire undelivered.
+- Serial and radio links are point to point and tested only with simulated radios and pseudo-terminals, not real radio hardware yet. A radio transmitter can be seen, located and jammed.
 - LAN discovery is verified only between Linux hosts on virtual LANs with no internet ([O7 report](research/experiments/0003-o7-lan-field-test/README.md)). A run on two real machines is still to do: `qxp fieldtest` records one.
 
 Full list: [limitations §8](docs/limitations.md#8-qxp-overlay-prototype). Plan: [ROADMAP Track O](ROADMAP.md#track-o-qxp-overlay-network--prototype-running).

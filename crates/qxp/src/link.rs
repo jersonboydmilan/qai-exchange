@@ -28,7 +28,7 @@ use tokio::net::TcpStream;
 use crate::identity::{Identity, PublicId};
 use crate::wire::{Frame, LINK_CTX, MAX_FRAME};
 
-const NOISE: &str = "Noise_NN_25519_ChaChaPoly_BLAKE2s";
+pub(crate) const NOISE: &str = "Noise_NN_25519_ChaChaPoly_BLAKE2s";
 const PROLOGUE: &[u8] = b"qxp-link-v1";
 const MAX_RECORD: usize = 65535;
 const TAG: usize = 16;
@@ -123,7 +123,7 @@ impl SecureRead {
     }
 }
 
-fn auth_bytes(role: u8, h: &[u8]) -> Vec<u8> {
+pub(crate) fn auth_bytes(role: u8, h: &[u8]) -> Vec<u8> {
     let mut m = LINK_CTX.to_vec();
     m.push(role);
     m.extend_from_slice(h);
