@@ -40,6 +40,7 @@ use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::{mpsc, oneshot, Semaphore};
 use tokio::task::JoinHandle;
 
+use crate::blob;
 use crate::e2e::{self, AppMsg, MAX_TEXT};
 use crate::identity::{write_private, Address, Identity, PublicId};
 use crate::link::{self, Established};
@@ -98,7 +99,10 @@ const QUEUE_MAGIC: &[u8; 8] = b"QXPQUE1\n";
 /// way (ADR-0030).
 const SERIAL_COST: u8 = 3;
 
+mod blobs;
 mod serial_link;
+
+pub use blobs::{BlobInfo, FetchReport, NameInfo};
 
 /// Node configuration.
 #[derive(Clone, Debug)]
@@ -304,6 +308,8 @@ enum LinkKind {
     /// A serial port or radio modem: slow, lossy, small frames.
     Serial {
         max_frame: usize,
+        /// Bytes per second the link sends at.
+        rate: u32,
     },
 }
 
@@ -319,7 +325,15 @@ impl LinkKind {
     fn max_frame(self) -> usize {
         match self {
             LinkKind::Tcp => usize::MAX,
-            LinkKind::Serial { max_frame } => max_frame,
+            LinkKind::Serial { max_frame, .. } => max_frame,
+        }
+    }
+
+    /// Bytes per second, if the link is slow enough for it to matter.
+    fn rate(self) -> Option<u32> {
+        match self {
+            LinkKind::Tcp => None,
+            LinkKind::Serial { rate, .. } => Some(rate),
         }
     }
 }
@@ -368,6 +382,8 @@ struct Inflight {
     sent: Instant,
     sends: u8,
     created: Instant,
+    /// How long to wait for the receipt before re-sending over another path.
+    wait: Duration,
 }
 
 struct Known {
@@ -401,7 +417,12 @@ struct State {
     inbox: Vec<InboxItem>,
     inbox_ids: HashSet<String>,
     outbox: Vec<OutboxItem>,
-    waiters: HashMap<[u8; 16], oneshot::Sender<Page>>,
+    /// Requests this node made, waiting for an answer from the node asked.
+    waiters: HashMap<[u8; 16], (Address, oneshot::Sender<AppMsg>)>,
+    /// Name records: this node's own and those it has seen (ADR-0031).
+    names: HashMap<(Address, String), crate::names::NameRecord>,
+    /// Blob downloads in progress or failed, by blob id.
+    fetches: HashMap<blob::Hash, blobs::FetchState>,
     my_seq: u64,
     known_dirty: bool,
     dialing: HashSet<Address>,
@@ -430,6 +451,10 @@ struct Inner {
     cfg: Config,
     site_dir: PathBuf,
     listen_port: u16,
+    /// Blobs held, published or mirrored (ADR-0031).
+    blobs: blob::Store,
+    /// Block requests being answered at once.
+    serve_slots: Arc<Semaphore>,
     st: Mutex<State>,
     stopped: AtomicBool,
     /// Generations of `queue.bin` and `outbox.json` last written. Held while writing.
@@ -611,6 +636,8 @@ impl Node {
         load_outbox(&cfg.data_dir, &mut st);
         load_queue(&cfg.data_dir, &mut st);
         st.contacts = load_contacts(&cfg.data_dir);
+        st.names = blobs::load_names(&cfg.data_dir);
+        let blob_store = blob::Store::new(cfg.data_dir.join("blobs"));
 
         let inner = Arc::new(Inner {
             id,
@@ -621,6 +648,8 @@ impl Node {
             },
             site_dir,
             listen_port,
+            blobs: blob_store,
+            serve_slots: Arc::new(Semaphore::new(blobs::SERVE_SLOTS)),
             st: Mutex::new(st),
             stopped: AtomicBool::new(false),
             written: Mutex::new((0, 0)),
@@ -646,6 +675,7 @@ impl Node {
                 Err(e) => inner.log(&format!("LAN discovery disabled: {e}")),
             }
         }
+        node.resume_fetches();
         inner.log(&format!("node {} listening on port {}", addr, listen_port));
         Ok(node)
     }
@@ -852,7 +882,12 @@ impl Node {
         }
         let req_id = rand16();
         let (tx, rx) = oneshot::channel();
-        self.inner.st.lock().unwrap().waiters.insert(req_id, tx);
+        self.inner
+            .st
+            .lock()
+            .unwrap()
+            .waiters
+            .insert(req_id, (*to, tx));
         if let Err(e) = self.inner.send_tracked(
             to,
             req_id,
@@ -865,7 +900,16 @@ impl Node {
             return Err(e);
         }
         match tokio::time::timeout(timeout, rx).await {
-            Ok(Ok(p)) => Ok(p),
+            Ok(Ok(AppMsg::Resp {
+                status,
+                ctype,
+                body,
+                ..
+            })) => Ok(Page {
+                status,
+                ctype,
+                body,
+            }),
             _ => {
                 let mut st = self.inner.st.lock().unwrap();
                 st.waiters.remove(&req_id);
@@ -1071,8 +1115,23 @@ impl Inner {
     /// Send `msg` and track it until the receipt for `token` comes back,
     /// re-sending over other paths when it does not (see module docs).
     fn send_tracked(&self, to: &Address, token: [u8; 16], msg: AppMsg) -> Result<()> {
+        self.send_tracked_for(to, token, msg, self.cfg.ack_timeout)
+    }
+
+    /// As `send_tracked`, waiting `wait` for the receipt before re-sending.
+    fn send_tracked_for(
+        &self,
+        to: &Address,
+        token: [u8; 16],
+        msg: AppMsg,
+        wait: Duration,
+    ) -> Result<()> {
         let mut st = self.st.lock().unwrap();
-        self.track_locked(&mut st, to, token, msg)
+        self.track_locked(&mut st, to, token, msg)?;
+        if let Some(i) = st.inflight.get_mut(&token) {
+            i.wait = wait;
+        }
+        Ok(())
     }
 
     fn track_locked(
@@ -1111,6 +1170,7 @@ impl Inner {
                 sent: now,
                 sends: 1,
                 created: now,
+                wait: self.cfg.ack_timeout,
             },
         );
         Ok(())
@@ -1172,7 +1232,6 @@ impl Inner {
     /// Re-send tracked messages whose receipt is overdue, avoiding the next
     /// hop that failed.
     fn retry_due(&self) {
-        let timeout = self.cfg.ack_timeout;
         let mut st = self.st.lock().unwrap();
         let stale: Vec<[u8; 16]> = st
             .inflight
@@ -1186,7 +1245,7 @@ impl Inner {
         let due: Vec<[u8; 16]> = st
             .inflight
             .iter()
-            .filter(|(_, i)| i.peer.is_some() && i.sent.elapsed() >= timeout)
+            .filter(|(_, i)| i.peer.is_some() && i.sent.elapsed() >= i.wait)
             .map(|(t, _)| *t)
             .collect();
         for t in due {
@@ -1583,20 +1642,18 @@ impl Inner {
                     }
                 });
             }
-            AppMsg::Resp {
-                req_id,
-                status,
-                ctype,
-                body,
-            } => {
+            AppMsg::BlockGet { .. } => self.serve_blocks(from, msg),
+            AppMsg::NameGet { .. } => self.serve_name(from, msg),
+            AppMsg::Resp { req_id, .. }
+            | AppMsg::Blocks { req_id, .. }
+            | AppMsg::Name { req_id, .. } => {
                 let mut st = self.st.lock().unwrap();
                 Self::settle(&mut st, &req_id, &from);
-                if let Some(w) = st.waiters.remove(&req_id) {
-                    let _ = w.send(Page {
-                        status,
-                        ctype,
-                        body,
-                    });
+                // Only the node asked may answer.
+                if st.waiters.get(&req_id).is_some_and(|(to, _)| *to == from) {
+                    if let Some((_, w)) = st.waiters.remove(&req_id) {
+                        let _ = w.send(msg);
+                    }
                 }
             }
         }

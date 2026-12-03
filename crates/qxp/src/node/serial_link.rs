@@ -578,6 +578,7 @@ impl SerialLink {
         let (close_tx, close) = oneshot::channel();
         let kind = LinkKind::Serial {
             max_frame: self.max_frame,
+            rate: self.rate,
         };
         if let Some(link) =
             self.inner

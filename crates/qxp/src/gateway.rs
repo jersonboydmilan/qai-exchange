@@ -22,12 +22,15 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 
+use crate::blob;
 use crate::identity::{write_private, Address};
-use crate::node::Node;
+use crate::names::{self, Target};
+use crate::node::{NameInfo, Node};
 
 const MAX_HEAD: usize = 16 * 1024;
 const MAX_BODY: usize = 1024 * 1024;
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
+const RESOLVE_TIMEOUT: Duration = Duration::from_secs(15);
 
 const SITE_CSP: &str = "sandbox allow-forms allow-popups; default-src 'self' data: 'unsafe-inline'; form-action 'none'";
 
@@ -244,6 +247,59 @@ struct ContactBody {
     name: String,
 }
 
+#[derive(Deserialize)]
+struct PathBody {
+    path: String,
+}
+
+#[derive(Deserialize)]
+struct BlobGetBody {
+    id: String,
+    #[serde(default)]
+    from: Vec<String>,
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct BlobOutBody {
+    id: String,
+    out: String,
+}
+
+#[derive(Deserialize)]
+struct IdBody {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct NameSetBody {
+    label: String,
+    #[serde(default)]
+    blob: Option<String>,
+    #[serde(default)]
+    node: Option<String>,
+    #[serde(default)]
+    mirrors: Vec<String>,
+    #[serde(default = "default_ttl_days")]
+    ttl_days: u64,
+}
+
+fn default_ttl_days() -> u64 {
+    30
+}
+
+#[derive(Deserialize)]
+struct ResolveBody {
+    name: String,
+    #[serde(default)]
+    from: Vec<String>,
+}
+
+fn addrs(v: &[String]) -> Result<Vec<Address>> {
+    v.iter().map(|s| s.parse()).collect()
+}
+
 /// Concurrent gateway connections.
 const MAX_CONNS: usize = 64;
 
@@ -348,6 +404,118 @@ async fn api_call(node: &Arc<Node>, method: &str, api: &str, body: &[u8]) -> Res
             match node.set_contact(&addr, b.name.trim()) {
                 Ok(()) => Resp::json(serde_json::json!({ "ok": true })),
                 Err(e) => Resp::err(400, &e.to_string()),
+            }
+        }
+        ("GET", "blobs") => Resp::json(serde_json::json!(node.blobs())),
+        ("POST", "blobs/add") => {
+            let Ok(b) = serde_json::from_slice::<PathBody>(body) else {
+                return Resp::err(400, "expected {path}");
+            };
+            let n = node.clone();
+            match tokio::task::spawn_blocking(move || n.blob_add(std::path::Path::new(&b.path)))
+                .await
+            {
+                Ok(Ok(info)) => Resp::json(serde_json::json!(info)),
+                Ok(Err(e)) => Resp::err(400, &format!("{e:#}")),
+                Err(e) => Resp::err(500, &e.to_string()),
+            }
+        }
+        ("POST", "blobs/get") => {
+            let Ok(b) = serde_json::from_slice::<BlobGetBody>(body) else {
+                return Resp::err(400, "expected {id, from}");
+            };
+            let r = (|| {
+                let id = blob::parse_id(&b.id)?;
+                node.blob_fetch_background(&id, &addrs(&b.from)?, &b.name)?;
+                Ok::<_, anyhow::Error>(node.blob(&id))
+            })();
+            match r {
+                Ok(info) => Resp::json(serde_json::json!(info)),
+                Err(e) => Resp::err(400, &format!("{e:#}")),
+            }
+        }
+        ("POST", "blobs/export") => {
+            let Ok(b) = serde_json::from_slice::<BlobOutBody>(body) else {
+                return Resp::err(400, "expected {id, out}");
+            };
+            let n = node.clone();
+            let r = tokio::task::spawn_blocking(move || {
+                n.blob_export(&blob::parse_id(&b.id)?, std::path::Path::new(&b.out))
+            })
+            .await;
+            match r {
+                Ok(Ok(())) => Resp::json(serde_json::json!({ "ok": true })),
+                Ok(Err(e)) => Resp::err(400, &format!("{e:#}")),
+                Err(e) => Resp::err(500, &e.to_string()),
+            }
+        }
+        ("POST", "blobs/rm") => {
+            let Ok(b) = serde_json::from_slice::<IdBody>(body) else {
+                return Resp::err(400, "expected {id}");
+            };
+            match blob::parse_id(&b.id).and_then(|id| node.blob_remove(&id)) {
+                Ok(found) => Resp::json(serde_json::json!({ "removed": found })),
+                Err(e) => Resp::err(400, &format!("{e:#}")),
+            }
+        }
+        ("GET", "names") => Resp::json(serde_json::json!(node.names())),
+        ("POST", "names/set") => {
+            let Ok(b) = serde_json::from_slice::<NameSetBody>(body) else {
+                return Resp::err(400, "expected {label, blob | node, mirrors, ttl_days}");
+            };
+            let r = (|| {
+                let target = match (&b.blob, &b.node) {
+                    (Some(id), None) => {
+                        let id = blob::parse_id(id)?;
+                        let info = node.blob(&id).filter(|i| i.complete).with_context(|| {
+                            format!(
+                                "blob {} is not held here; add or fetch it first",
+                                b.blob.as_deref().unwrap_or("")
+                            )
+                        })?;
+                        Target::Blob {
+                            id,
+                            size: info.size,
+                        }
+                    }
+                    (None, Some(a)) => Target::Node(a.parse()?),
+                    _ => bail!("give exactly one of blob or node"),
+                };
+                let ttl = Duration::from_secs(b.ttl_days.saturating_mul(86_400));
+                let r = node.name_set(&b.label, target, addrs(&b.mirrors)?, ttl)?;
+                Ok::<_, anyhow::Error>(NameInfo::of(&r, node.address(), &Default::default()))
+            })();
+            match r {
+                Ok(info) => Resp::json(serde_json::json!(info)),
+                Err(e) => Resp::err(400, &format!("{e:#}")),
+            }
+        }
+        ("POST", "names/resolve") => {
+            let Ok(b) = serde_json::from_slice::<ResolveBody>(body) else {
+                return Resp::err(400, "expected {name, from}");
+            };
+            let parsed = (|| {
+                let (o, l) = names::split_name(&b.name)?;
+                Ok::<_, anyhow::Error>((node.owner_of(o)?, l.to_string(), addrs(&b.from)?))
+            })();
+            let (owner, label, from) = match parsed {
+                Ok(x) => x,
+                Err(e) => return Resp::err(400, &format!("{e:#}")),
+            };
+            match node.resolve(&owner, &label, &from, RESOLVE_TIMEOUT).await {
+                Ok(r) => {
+                    let contacts = node
+                        .contacts()
+                        .into_iter()
+                        .map(|c| (c.addr, c.name))
+                        .collect();
+                    Resp::json(serde_json::json!(NameInfo::of(
+                        &r,
+                        node.address(),
+                        &contacts
+                    )))
+                }
+                Err(e) => Resp::err(404, &format!("{e:#}")),
             }
         }
         _ => Resp::err(404, "unknown API call"),

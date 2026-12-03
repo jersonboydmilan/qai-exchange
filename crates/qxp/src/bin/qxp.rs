@@ -98,6 +98,17 @@ enum Cmd {
         #[arg(long)]
         remove: bool,
     },
+    /// Large files: publish them, fetch them by id or name from any node
+    /// that holds them (every block verified), list and remove them.
+    Blob {
+        #[command(subcommand)]
+        cmd: BlobCmd,
+    },
+    /// Signed names under your key: OWNER/LABEL -> a blob or a node.
+    Name {
+        #[command(subcommand)]
+        cmd: NameCmd,
+    },
     /// Check that this machine can reach others and exchange messages and
     /// files with them, and write a report. Run it on every machine at once.
     /// Uses its own data directory (<data>/fieldtest) and identity.
@@ -130,6 +141,65 @@ enum Cmd {
         #[arg(short, long)]
         out: Option<PathBuf>,
     },
+}
+
+#[derive(Subcommand)]
+enum BlobCmd {
+    /// Publish a file. Prints its id; other nodes fetch it by id or name.
+    Add {
+        file: PathBuf,
+        /// Also sign a name for it under your key, e.g. maps/site-3.
+        #[arg(long)]
+        name: Option<String>,
+        /// A node that also holds it, listed in the name record. Repeatable.
+        #[arg(long = "mirror")]
+        mirrors: Vec<String>,
+        /// Days the name record stays valid.
+        #[arg(long, default_value_t = 30)]
+        ttl_days: u64,
+    },
+    /// Fetch a blob by id, or by name (OWNER/LABEL), and save it. The
+    /// download resumes where it stopped, and this node then serves it too.
+    Get {
+        target: String,
+        /// A node to fetch from: the publisher or a mirror. Repeatable.
+        #[arg(long = "from")]
+        from: Vec<String>,
+        /// Where to save it. Default: its file name, in the current directory.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Start the download and return; it continues in the background.
+        #[arg(long)]
+        no_wait: bool,
+    },
+    /// List blobs held or being fetched.
+    Ls,
+    /// Delete a blob, or stop and delete its download.
+    Rm { id: String },
+}
+
+#[derive(Subcommand)]
+enum NameCmd {
+    /// Sign LABEL under your key, pointing to a blob id or a node address.
+    Set {
+        label: String,
+        target: String,
+        /// A node that also holds the blob. Repeatable.
+        #[arg(long = "mirror")]
+        mirrors: Vec<String>,
+        /// Days the record stays valid (sign it again to renew or change it).
+        #[arg(long, default_value_t = 30)]
+        ttl_days: u64,
+    },
+    /// Look up OWNER/LABEL. OWNER is one of your contacts' names, an address, or "me".
+    Get {
+        name: String,
+        /// Also ask this node (one that may hold the record). Repeatable.
+        #[arg(long = "from")]
+        from: Vec<String>,
+    },
+    /// List the name records this node holds: yours and those it has seen.
+    Ls,
 }
 
 fn data_dir(cli: &Option<PathBuf>) -> PathBuf {
@@ -295,6 +365,8 @@ fn main() -> Result<()> {
             println!("{}", if remove { "removed" } else { "saved" });
             Ok(())
         }
+        Cmd::Blob { cmd } => blob_cmd(&dir, cmd),
+        Cmd::Name { cmd } => name_cmd(&dir, cmd),
         Cmd::Fieldtest {
             name,
             expect,
@@ -327,6 +399,279 @@ fn main() -> Result<()> {
             }
             if !report.passed() {
                 bail!("field test failed");
+            }
+            Ok(())
+        }
+    }
+}
+
+fn absolute(p: &Path) -> Result<PathBuf> {
+    Ok(if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir()?.join(p)
+    })
+}
+
+fn is_blob_id(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit())
+}
+
+fn strs(v: &serde_json::Value) -> Vec<String> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str().map(String::from))
+        .collect()
+}
+
+fn print_name(v: &serde_json::Value) {
+    let owner = v["owner"].as_str().unwrap_or("?");
+    let contact = v["owner_contact"].as_str().unwrap_or("");
+    let shown = if v["mine"].as_bool() == Some(true) {
+        "me".to_string()
+    } else if !contact.is_empty() {
+        contact.to_string()
+    } else {
+        owner.to_string()
+    };
+    let target = match (v["blob"].as_str(), v["node"].as_str()) {
+        (Some(b), _) => format!("blob {b} ({} bytes)", v["size"]),
+        (_, Some(n)) => format!("node {n}"),
+        _ => "?".into(),
+    };
+    let days = v["expires_ms"]
+        .as_u64()
+        .unwrap_or(0)
+        .saturating_sub(qxp::now_ms())
+        / 86_400_000;
+    let state = if v["expired"].as_bool() == Some(true) {
+        "expired".to_string()
+    } else {
+        format!("valid {days} more day(s)")
+    };
+    println!(
+        "{shown}/{} -> {target} [{state}]",
+        v["label"].as_str().unwrap_or("?")
+    );
+    let mirrors = strs(&v["mirrors"]);
+    if !mirrors.is_empty() {
+        println!("  mirrors: {}", mirrors.join(", "));
+    }
+    if shown != owner {
+        println!("  owner: {owner}");
+    }
+}
+
+fn blob_cmd(dir: &Path, cmd: BlobCmd) -> Result<()> {
+    match cmd {
+        BlobCmd::Add {
+            file,
+            name,
+            mirrors,
+            ttl_days,
+        } => {
+            let path = absolute(&file)?;
+            let v = api(
+                dir,
+                "POST",
+                "/api/blobs/add",
+                Some(serde_json::json!({ "path": path.to_string_lossy() })),
+            )?;
+            let id = v["id"].as_str().unwrap_or("?").to_string();
+            println!("published {} ({} bytes)", path.display(), v["size"]);
+            println!("  id: {id}");
+            if let Some(label) = name {
+                let body = serde_json::json!({
+                    "label": label, "blob": id, "mirrors": mirrors, "ttl_days": ttl_days
+                });
+                let n = api(dir, "POST", "/api/names/set", Some(body))?;
+                println!(
+                    "  name: {}/{} (others may use their contact name for you instead of the address)",
+                    n["owner"].as_str().unwrap_or("?"),
+                    n["label"].as_str().unwrap_or("?")
+                );
+            }
+            Ok(())
+        }
+        BlobCmd::Get {
+            target,
+            from,
+            output,
+            no_wait,
+        } => {
+            let (id, sources, hint) = if is_blob_id(&target) {
+                (target.to_lowercase(), from, String::new())
+            } else {
+                let v = api(
+                    dir,
+                    "POST",
+                    "/api/names/resolve",
+                    Some(serde_json::json!({ "name": target, "from": from })),
+                )?;
+                let id = v["blob"]
+                    .as_str()
+                    .with_context(|| format!("{target} names a node, not a blob"))?
+                    .to_string();
+                let mut s = from;
+                s.push(v["owner"].as_str().unwrap_or_default().to_string());
+                s.extend(strs(&v["mirrors"]));
+                s.retain(|x| !x.is_empty());
+                let label = v["label"].as_str().unwrap_or_default();
+                let hint = label.rsplit('/').next().unwrap_or_default().to_string();
+                println!("{target} -> blob {id} ({} bytes)", v["size"]);
+                (id, s, hint)
+            };
+            let body = serde_json::json!({ "id": id, "from": sources, "name": hint });
+            api(dir, "POST", "/api/blobs/get", Some(body))?;
+            if no_wait {
+                println!("fetching {id} in the background; see `qxp blob ls`");
+                return Ok(());
+            }
+            let mut last_err = String::new();
+            let info = loop {
+                let v = api(dir, "GET", "/api/blobs", None)?;
+                let b = v
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|b| b["id"].as_str() == Some(id.as_str()))
+                    .cloned()
+                    .context("the download disappeared (removed?)")?;
+                let (have, total) = (
+                    b["have_blocks"].as_u64().unwrap_or(0),
+                    b["total_blocks"].as_u64().unwrap_or(0),
+                );
+                if b["complete"].as_bool() == Some(true) {
+                    eprintln!("\r{total}/{total} blocks verified");
+                    break b;
+                }
+                eprint!(
+                    "\r{have}/{} blocks verified",
+                    if total == 0 {
+                        "?".into()
+                    } else {
+                        total.to_string()
+                    }
+                );
+                let err = b["error"].as_str().unwrap_or_default().to_string();
+                if !err.is_empty() && err != last_err && b["fetching"].as_bool() != Some(true) {
+                    eprintln!("\n{err} (retrying; Ctrl-C leaves it downloading in the background)");
+                    last_err = err;
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            };
+            let name = info["name"].as_str().unwrap_or_default();
+            let file = Path::new(name)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| id.clone());
+            let out = absolute(&output.unwrap_or_else(|| PathBuf::from(file)))?;
+            api(
+                dir,
+                "POST",
+                "/api/blobs/export",
+                Some(serde_json::json!({ "id": id, "out": out.to_string_lossy() })),
+            )?;
+            println!("saved {} ({} bytes, verified)", out.display(), info["size"]);
+            Ok(())
+        }
+        BlobCmd::Ls => {
+            let v = api(dir, "GET", "/api/blobs", None)?;
+            let items = v.as_array().cloned().unwrap_or_default();
+            if items.is_empty() {
+                println!("(no blobs)");
+            }
+            for b in items {
+                let state = if b["complete"].as_bool() == Some(true) {
+                    if b["local"].as_bool() == Some(true) {
+                        "published".to_string()
+                    } else {
+                        "mirrored".to_string()
+                    }
+                } else {
+                    let mut s = format!(
+                        "{}/{} blocks",
+                        b["have_blocks"],
+                        b["total_blocks"]
+                            .as_u64()
+                            .filter(|t| *t > 0)
+                            .map_or("?".into(), |t| t.to_string())
+                    );
+                    if let Some(e) = b["error"].as_str() {
+                        s.push_str(&format!(", last error: {e}"));
+                    }
+                    s
+                };
+                println!(
+                    "{} {:>12} bytes  {}  [{state}]",
+                    b["id"].as_str().unwrap_or("?"),
+                    b["size"],
+                    b["name"].as_str().unwrap_or("")
+                );
+            }
+            Ok(())
+        }
+        BlobCmd::Rm { id } => {
+            let v = api(
+                dir,
+                "POST",
+                "/api/blobs/rm",
+                Some(serde_json::json!({ "id": id })),
+            )?;
+            println!(
+                "{}",
+                if v["removed"].as_bool() == Some(true) {
+                    "removed"
+                } else {
+                    "not held here"
+                }
+            );
+            Ok(())
+        }
+    }
+}
+
+fn name_cmd(dir: &Path, cmd: NameCmd) -> Result<()> {
+    match cmd {
+        NameCmd::Set {
+            label,
+            target,
+            mirrors,
+            ttl_days,
+        } => {
+            let mut body = serde_json::json!({
+                "label": label, "mirrors": mirrors, "ttl_days": ttl_days
+            });
+            if is_blob_id(&target) {
+                body["blob"] = target.to_lowercase().into();
+            } else {
+                let a: Address = target.parse()?;
+                body["node"] = a.to_string().into();
+            }
+            let v = api(dir, "POST", "/api/names/set", Some(body))?;
+            print_name(&v);
+            Ok(())
+        }
+        NameCmd::Get { name, from } => {
+            let v = api(
+                dir,
+                "POST",
+                "/api/names/resolve",
+                Some(serde_json::json!({ "name": name, "from": from })),
+            )?;
+            print_name(&v);
+            Ok(())
+        }
+        NameCmd::Ls => {
+            let v = api(dir, "GET", "/api/names", None)?;
+            let items = v.as_array().cloned().unwrap_or_default();
+            if items.is_empty() {
+                println!("(no names)");
+            }
+            for n in items {
+                print_name(&n);
             }
             Ok(())
         }

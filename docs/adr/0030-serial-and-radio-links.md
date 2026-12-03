@@ -59,7 +59,7 @@ Add a second link type that runs over any byte stream that may lose or corrupt d
 9. **Pacing.** Writes are paced to `rate` bytes per second (default: baud ÷ 10), so a modem's buffer never overflows. LoRa modules are usually slower over the air than on their UART, so `rate` must be set to the air rate.
 10. **Frame size.** A serial link carries frames up to `8 × rate` bytes, at least 1 KB and at most 65 000. This keeps one frame from holding the radio long enough to starve keepalives.
     - A larger frame is not offered to the link at all; the node uses another path or queues it.
-    - Large site files therefore need an IP path.
+    - Large site files therefore need an IP path. Large files published as blobs (ADR-0031) do cross, in pieces sized to fit.
 11. **Routing.** A serial link is an ordinary link for routing: signed announces, hash-chain hop counts and receipt-driven multipath (ADR-0029) all apply. A path over it counts 3 extra hops when choosing among paths. The effect:
     - a node prefers a fast IP link and falls back to the radio when the IP link goes;
     - a TCP link and a serial link to the same peer run side by side.
@@ -94,7 +94,7 @@ Evidence (`crates/qxp/tests/radio.rs`, with radios simulated in memory at a fixe
 - **Radio is visible.** Encryption hides content, identities and routing data, but not that a station is transmitting, when, or how much. Direction finding can locate a transmitter. A jammer stops the link; nothing at this layer can prevent that.
 - **Identity on handshake.** A station that starts a handshake learns the responder's public identity from its `Hello`, as on TCP. Identities are not secret; announces carry them anyway.
 - **Regulations are the operator's job.** Licence-free bands limit duty cycle and power; in the EU's 868 MHz band, for example, often to 1 % duty cycle. `rate` must be set low enough to respect them; QXP does not know the band.
-- **Throughput.** At 9600 baud a short message takes about a third of a second on air, and a full routing table takes several announce intervals to cross. Large site files do not fit over a radio link.
+- **Throughput.** At 9600 baud a short message takes about a third of a second on air, and a full routing table takes several announce intervals to cross. Large site files do not fit over a radio link; large files cross it as blobs, in small verified pieces ([ADR-0031](0031-large-files-mirrors-and-signed-names.md)).
 - **New dependency.** `serialport` 4.x (MPL-2.0), with transitive `nix` (Unix), `io-kit-sys` and `core-foundation` (macOS), and `windows-sys` (Windows).
 - **Not yet tested on real radios.** Simulated radios, pseudo-terminals and loopback only.
 
@@ -113,3 +113,4 @@ Evidence (`crates/qxp/tests/radio.rs`, with radios simulated in memory at a fixe
 ## Changelog
 
 - 2026-12-03: Accepted with the implementation.
+- 2026-12-04: Throughput consequence notes that blobs (ADR-0031) cross radio links.

@@ -19,6 +19,7 @@ use zeroize::Zeroizing;
 
 use crate::identity::{random_secret, Address, Identity, PublicId};
 use crate::wire::{Data, MAX_HOPS, R, W};
+use crate::{blob, names};
 
 const DATA_CTX: &[u8] = b"qxp-data-v0";
 const KDF_INFO: &[u8] = b"qxp-e2e-v0";
@@ -31,6 +32,17 @@ const A_TEXT: u8 = 0x10;
 const A_ACK: u8 = 0x11;
 const A_GET: u8 = 0x12;
 const A_RESP: u8 = 0x13;
+const A_BLOCK_GET: u8 = 0x14;
+const A_BLOCKS: u8 = 0x15;
+const A_NAME_GET: u8 = 0x16;
+const A_NAME: u8 = 0x17;
+
+/// Most blocks in one `Blocks` answer.
+pub const MAX_BLOCKS: usize = 512;
+/// `Blocks` status codes.
+pub const BLOCKS_OK: u8 = 0;
+pub const BLOCKS_NOT_FOUND: u8 = 1;
+pub const BLOCKS_BUSY: u8 = 2;
 
 /// Application messages carried inside sealed packets.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,6 +63,33 @@ pub enum AppMsg {
         status: u16,
         ctype: String,
         body: Vec<u8>,
+    },
+    /// Ask for up to `count` consecutive blocks of a blob's tree level
+    /// (`blob::HEAD` for the head), in at most `max_bytes`.
+    BlockGet {
+        req_id: [u8; 16],
+        blob: [u8; 32],
+        level: u8,
+        start: u64,
+        count: u16,
+        max_bytes: u32,
+    },
+    /// Answer to `BlockGet`: the blocks from `start` on, possibly fewer.
+    Blocks {
+        req_id: [u8; 16],
+        status: u8,
+        blocks: Vec<Vec<u8>>,
+    },
+    /// Ask for the newest record of `owner`'s name `label`.
+    NameGet {
+        req_id: [u8; 16],
+        owner: Address,
+        label: String,
+    },
+    /// Answer to `NameGet`: an encoded `names::NameRecord`, if known.
+    Name {
+        req_id: [u8; 16],
+        record: Option<Vec<u8>>,
     },
 }
 
@@ -83,6 +122,52 @@ impl AppMsg {
                     .b8(ctype.as_bytes())
                     .b32(body);
             }
+            AppMsg::BlockGet {
+                req_id,
+                blob,
+                level,
+                start,
+                count,
+                max_bytes,
+            } => {
+                w.u8(A_BLOCK_GET)
+                    .raw(req_id)
+                    .raw(blob)
+                    .u8(*level)
+                    .u64(*start)
+                    .u16(*count)
+                    .u32(*max_bytes);
+            }
+            AppMsg::Blocks {
+                req_id,
+                status,
+                blocks,
+            } => {
+                w.u8(A_BLOCKS)
+                    .raw(req_id)
+                    .u8(*status)
+                    .u16(blocks.len() as u16);
+                for b in blocks {
+                    w.b16(b);
+                }
+            }
+            AppMsg::NameGet {
+                req_id,
+                owner,
+                label,
+            } => {
+                w.u8(A_NAME_GET)
+                    .raw(req_id)
+                    .raw(&owner.0)
+                    .b8(label.as_bytes());
+            }
+            AppMsg::Name { req_id, record } => {
+                w.u8(A_NAME).raw(req_id);
+                match record {
+                    Some(r) => w.u8(1).b16(r),
+                    None => w.u8(0),
+                };
+            }
         }
         w.0
     }
@@ -111,6 +196,55 @@ impl AppMsg {
                 ctype: String::from_utf8(r.b8()?.to_vec())?,
                 body: r.b32(MAX_BODY)?.to_vec(),
             },
+            A_BLOCK_GET => AppMsg::BlockGet {
+                req_id: r.arr()?,
+                blob: r.arr()?,
+                level: r.u8()?,
+                start: r.u64()?,
+                count: r.u16()?,
+                max_bytes: r.u32()?,
+            },
+            A_BLOCKS => {
+                let req_id = r.arr()?;
+                let status = r.u8()?;
+                let n = r.u16()? as usize;
+                ensure!(n <= MAX_BLOCKS, "too many blocks");
+                let mut blocks = Vec::with_capacity(n);
+                for _ in 0..n {
+                    let b = r.b16()?;
+                    ensure!(b.len() <= blob::BLOCK, "block too long");
+                    blocks.push(b.to_vec());
+                }
+                AppMsg::Blocks {
+                    req_id,
+                    status,
+                    blocks,
+                }
+            }
+            A_NAME_GET => {
+                let req_id = r.arr()?;
+                let owner = r.addr()?;
+                let label = String::from_utf8(r.b8()?.to_vec())?;
+                ensure!(label.len() <= names::MAX_LABEL, "label too long");
+                AppMsg::NameGet {
+                    req_id,
+                    owner,
+                    label,
+                }
+            }
+            A_NAME => {
+                let req_id = r.arr()?;
+                let record = match r.u8()? {
+                    0 => None,
+                    1 => {
+                        let b = r.b16()?;
+                        ensure!(b.len() <= names::MAX_RECORD, "record too long");
+                        Some(b.to_vec())
+                    }
+                    f => bail!("bad record flag {f}"),
+                };
+                AppMsg::Name { req_id, record }
+            }
             t => bail!("unknown app message {t:#x}"),
         };
         r.end()?;
@@ -302,8 +436,53 @@ mod tests {
                 ctype: "text/html".into(),
                 body: b"<h1>x</h1>".to_vec(),
             },
+            AppMsg::BlockGet {
+                req_id: [5; 16],
+                blob: [6; 32],
+                level: 255,
+                start: 1 << 40,
+                count: 64,
+                max_bytes: 1 << 18,
+            },
+            AppMsg::Blocks {
+                req_id: [7; 16],
+                status: BLOCKS_OK,
+                blocks: vec![vec![1; 2048], vec![], vec![2; 40]],
+            },
+            AppMsg::Blocks {
+                req_id: [7; 16],
+                status: BLOCKS_NOT_FOUND,
+                blocks: vec![],
+            },
+            AppMsg::NameGet {
+                req_id: [8; 16],
+                owner: Address([9; 16]),
+                label: "maps/site-3".into(),
+            },
+            AppMsg::Name {
+                req_id: [10; 16],
+                record: Some(vec![1, 2, 3]),
+            },
+            AppMsg::Name {
+                req_id: [10; 16],
+                record: None,
+            },
         ] {
-            assert_eq!(AppMsg::decode(&m.encode()).unwrap(), m);
+            let b = m.encode();
+            assert_eq!(AppMsg::decode(&b).unwrap(), m);
+            let mut t = b.clone();
+            t.push(0);
+            assert!(AppMsg::decode(&t).is_err(), "trailing byte: {m:?}");
+            for n in 0..b.len() {
+                assert!(AppMsg::decode(&b[..n]).is_err(), "prefix {n} of {m:?}");
+            }
         }
+        // Oversized blocks and a bad record flag are refused.
+        let mut w = W::default();
+        w.u8(A_BLOCKS).raw(&[0; 16]).u8(0).u16(1).b16(&[0; 2049]);
+        assert!(AppMsg::decode(&w.0).is_err());
+        let mut w = W::default();
+        w.u8(A_NAME).raw(&[0; 16]).u8(2);
+        assert!(AppMsg::decode(&w.0).is_err());
     }
 }

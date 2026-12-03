@@ -120,7 +120,7 @@ Or from the command line:
 qxp get pmvxyspuliqytghzfqwk6x3eym/index.html
 ```
 
-Sites are static: HTML, CSS, images, text and PDF, up to 768 KiB per file. Scripts on overlay pages are disabled by the gateway, and pages cannot load anything from the regular internet.
+Sites are static: HTML, CSS, images, text and PDF, up to 768 KiB per file. Scripts on overlay pages are disabled by the gateway, and pages cannot load anything from the regular internet. For larger files (maps, models, firmware, video) use `qxp blob` ([§12](#12-large-files-mirrors-and-names)).
 
 ## 6. Commands
 
@@ -137,6 +137,11 @@ Sites are static: HTML, CSS, images, text and PDF, up to 768 KiB per file. Scrip
 | `qxp contacts` | List your contacts |
 | `qxp contact ADDRESS NAME` | Save an address under a name only you see |
 | `qxp contact ADDRESS --remove` | Remove a contact |
+| `qxp blob add FILE [--name LABEL] [--mirror NODE]... [--ttl-days D]` | Publish a large file; prints its id ([§12](#12-large-files-mirrors-and-names)) |
+| `qxp blob get ID\|OWNER/LABEL [--from NODE]... [-o FILE] [--no-wait]` | Download a blob from its publisher or any mirror, then serve it too |
+| `qxp blob ls` / `qxp blob rm ID` | List blobs held or downloading / delete one or stop its download |
+| `qxp name set LABEL TARGET [--mirror NODE]... [--ttl-days D]` | Sign a name under your key for a blob id or a node address |
+| `qxp name get OWNER/LABEL [--from NODE]...` / `qxp name ls` | Look up a name / list names you own or have seen |
 | `qxp fieldtest --name N [--expect K] [--peer HOST:PORT]... [--no-discovery] [--timeout S] [--linger S] [-o FILE]` | Test this machine against K others and write a report ([§10](#10-field-test-two-or-more-machines)) |
 
 Use `--data DIR` (or set `QXP_HOME`) to run several nodes on one machine. Give each its own `--listen` and `--gateway` port.
@@ -153,6 +158,8 @@ Use `--data DIR` (or set `QXP_HOME`) to run several nodes on one machine. Give e
 | `contacts.json` | Your contacts: addresses and the names you gave them |
 | `gateway.json` | Port and access token of the running node's local gateway (mode 0600) |
 | `site/` | Your published website |
+| `blobs/` | Large files you published or downloaded, each with its hash tree and download progress |
+| `names.json` | Signed name records: yours, and those you have looked up |
 
 ## 8. Try it on one machine
 
@@ -241,8 +248,36 @@ Now `rover-1` and every node the base can reach see each other. Messages, receip
 What to expect:
 - **One peer per port.** A radio link connects exactly two nodes. Three radios on one channel do not form a mesh; build chains instead (robot → base → relay), or give the base one radio per robot.
 - **Slow but steady.** At 9600 baud a short message takes about a third of a second. Lost or garbled bytes cost only the damaged message, which is sent again until its receipt comes back. Out of range: the link drops after 30 s and comes back by itself; messages wait and are delivered then.
-- **Small frames only.** Site files bigger than about 8 seconds of air time do not cross the radio. Keep robot status pages small.
+- **Small frames only.** Site files bigger than about 8 seconds of air time do not cross the radio. Keep robot status pages small, and send maps, models and firmware as blobs ([§12](#12-large-files-mirrors-and-names)), which cross in small checked pieces.
 - **IP first, radio as fallback.** When two nodes share both an IP link and a radio, traffic uses IP and moves to the radio if IP goes down.
 - **Another station on the channel cannot take over a working link**, but it can jam it, and anyone in range can see that you transmit and roughly where from.
 
 A program on the robot can also run a link over a stream it already owns, such as a radio driver or a socket: `Node::attach_stream(label, stream, rate)` in the `qxp` library. Design and limits: [ADR-0030](adr/0030-serial-and-radio-links.md), [limitations §8.14](limitations.md#8-qxp-overlay-prototype).
+
+## 12. Large files, mirrors and names
+
+Maps, models, firmware and video are too large for a site. Publish them as **blobs**: a file is identified by the hash of its contents, and every node that downloads it serves it to others. A robot can get the map from the base station, or from the robot next to it, while headquarters is offline.
+
+On the publisher (here `hq`):
+
+```bash
+qxp blob add site-3.map --name maps/site-3
+```
+
+This prints the blob's id and signs the name `maps/site-3` under your key. On a robot that has `hq` as a contact (`qxp contact <hq-address> hq`):
+
+```bash
+qxp blob get hq/maps/site-3 -o site-3.map
+```
+
+The robot looks up the name, checks hq's signature, downloads the file from hq and from any mirror the record lists, and checks every 2 KiB piece against the id. The download resumes where it stopped after an outage, so a robot that drives out of range just carries on later. `--no-wait` starts it in the background; background downloads continue after a restart. You can also fetch by id (`qxp blob get <id> --from <node>`), from any node that holds it.
+
+To publish a new version, run `blob add` again with the same `--name`: nodes get the new record the next time they look the name up, and a node that has seen it never goes back to an older one. Names last 30 days unless you set `--ttl-days`; sign again to renew. `--mirror NODE` lists nodes that hold the file (a base station, say) in the record, so others can fetch from them when you are offline. `qxp name set LABEL TARGET` names a node address or an existing blob without adding a file.
+
+What to know:
+- **Names are yours, not global.** `hq/maps/site-3` means "what the key I call `hq` signed as `maps/site-3`". Someone else's `maps/site-3` is a different name. Check the owner's address out of band before you save it as a contact.
+- **Mirrors cannot change the file**, but they see who asks for it. **A blob id is not a secret**: anyone who has it can download the file. Encrypt private files before adding them.
+- **Old copies stay.** Downloaded blobs remain (and are served) until you run `qxp blob rm ID`. There is no automatic clean-up.
+- **Radio links carry blobs** at their own pace, in pieces sized to fit; set `rate` to at least about 320 B/s.
+
+Design and limits: [ADR-0031](adr/0031-large-files-mirrors-and-signed-names.md), [limitations §8.15](limitations.md#8-qxp-overlay-prototype).

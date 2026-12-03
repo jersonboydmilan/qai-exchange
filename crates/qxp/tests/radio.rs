@@ -361,3 +361,57 @@ async fn intruder_on_the_channel_cannot_take_over_the_link() {
     })
     .await;
 }
+
+/// A robot with only a lossy radio fetches a map from its base station
+/// (ADR-0031): small blocks, each checked against the map's id. The radio
+/// goes out of range part way; the download carries on when it comes back.
+#[tokio::test(flavor = "multi_thread")]
+async fn robot_fetches_a_map_over_the_radio_across_an_outage() {
+    let dir = TempDir::new().unwrap();
+    let base = start(cfg(&dir, "base", 0, &[])).await;
+    let robot = start(cfg(&dir, "robot", 0, &[])).await;
+    // About one byte in 10,000 lost and one in 10,000 damaged: most large
+    // answers would be lost, so the robot asks for small ones.
+    let air = Air {
+        rate: 4000,
+        drop: 0.0001,
+        flip: 0.0001,
+    };
+    let on = radio(&robot, &base, air);
+    wait_for("route over the radio", WAIT, || {
+        has_route(&robot, base.address())
+    })
+    .await;
+
+    // 40 KB at 4000 bytes/s: about ten seconds of air time.
+    let mut map = vec![0u8; 40_000];
+    StdRng::seed_from_u64(7).fill(&mut map[..]);
+    let file = dir.path().join("site-3.map");
+    std::fs::write(&file, &map).unwrap();
+    let id = qxp::blob::parse_id(&base.blob_add(&file).unwrap().id).unwrap();
+
+    robot
+        .blob_fetch_background(&id, &[base.address()], "site-3.map")
+        .unwrap();
+    wait_for("part of the map", WAIT_LONG, || {
+        robot.blob(&id).is_some_and(|b| b.have_blocks >= 4)
+    })
+    .await;
+    on.store(false, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    assert!(
+        !robot.blob(&id).unwrap().complete,
+        "finished during the outage"
+    );
+    on.store(true, Ordering::SeqCst);
+    wait_for(
+        "map complete after the radio came back",
+        Duration::from_secs(180),
+        || robot.blob(&id).is_some_and(|b| b.complete),
+    )
+    .await;
+    let out = dir.path().join("robot-map");
+    robot.blob_export(&id, &out).unwrap();
+    assert_eq!(std::fs::read(out).unwrap(), map);
+    assert!(links(&robot, "tcp").is_empty(), "radio only");
+}

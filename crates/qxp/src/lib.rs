@@ -9,6 +9,8 @@
 //! * [`e2e`]: end-to-end sealing and application messages.
 //! * [`node`]: links, signed announces, routing and store-and-forward.
 //! * [`site`]: serving a node's published files.
+//! * [`blob`]: large files as hash trees, fetched from any node that holds them.
+//! * [`names`]: signed name records under an owner's key.
 //! * [`gateway`]: local HTTP gateway for browsers and the CLI.
 //! * [`fieldtest`]: the recorded multi-machine test behind `qxp fieldtest`.
 //!
@@ -16,15 +18,18 @@
 
 #![forbid(unsafe_code)]
 
+pub mod blob;
 pub mod e2e;
 pub mod fieldtest;
 pub mod gateway;
 pub mod identity;
 pub mod link;
+pub mod names;
 pub mod node;
 pub mod serial;
 pub mod site;
 pub mod wire;
 
 pub use identity::Address;
-pub use node::{now_ms, Config, Delivery, Node, OutboxItem};
+pub use names::{NameRecord, Target};
+pub use node::{now_ms, BlobInfo, Config, Delivery, FetchReport, NameInfo, Node, OutboxItem};
