@@ -59,6 +59,10 @@ const LINK_BYTES_PER_SEC: f64 = 16.0 * 1024.0 * 1024.0;
 const LINK_NEW_IDS_PER_SEC: f64 = 10.0;
 const LINK_NEW_IDS_BURST: f64 = 1000.0;
 const BEACON_MAGIC: &[u8; 4] = b"QXP0";
+/// Dials to discovered nodes in progress at once. Beacons are not
+/// authenticated, so this bounds how many connections forged beacons can
+/// make a node open.
+const MAX_DISCOVERY_DIALS: usize = 8;
 /// Candidate next hops kept per destination.
 const MAX_PATHS: usize = 4;
 /// Sends of one tracked message (first try plus retries) before giving up.
@@ -171,6 +175,8 @@ pub struct Status {
     pub contacts_only: bool,
     /// Messages dropped because the sender was not a contact.
     pub blocked: u64,
+    /// Interfaces LAN discovery beacons go out on, with any error.
+    pub discovery: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -323,6 +329,8 @@ struct State {
     penalty: HashMap<(Address, Address), (u8, Instant)>,
     /// Next hop used to answer each (requester, request id), to detect lost answers.
     replied: HashMap<(Address, [u8; 16]), Address>,
+    /// Last discovery beacon round, per interface (for status).
+    discovery: Vec<String>,
 }
 
 struct Inner {
@@ -517,6 +525,7 @@ impl Node {
             queued: st.queue.len(),
             contacts_only: i.cfg.contacts_only,
             blocked: st.blocked,
+            discovery: st.discovery.clone(),
         }
     }
 
@@ -1563,19 +1572,82 @@ fn bind_discovery(port: u16) -> Result<UdpSocket> {
 /// Multicast group for LAN discovery beacons (RFC 2365 organization-local scope).
 pub const DISCOVERY_GROUP: std::net::Ipv4Addr = std::net::Ipv4Addr::new(239, 255, 71, 88);
 
-/// LAN discovery: broadcast and multicast `QXP0 || address || tcp_port`,
-/// and dial nodes we hear.
+/// This host's IPv4 LAN interfaces: (name, address, broadcast address).
+/// Loopback and point-to-point links are left out.
+fn lan_interfaces() -> Vec<(String, std::net::Ipv4Addr, std::net::Ipv4Addr)> {
+    if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|i| match i.addr {
+            if_addrs::IfAddr::V4(a) if !a.ip.is_loopback() && !i.is_p2p => {
+                let bc = a.broadcast.unwrap_or_else(|| {
+                    std::net::Ipv4Addr::from(u32::from(a.ip) | !u32::from(a.netmask))
+                });
+                (bc != a.ip).then(|| (i.name.clone(), a.ip, bc))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// LAN discovery: send `QXP0 || address || tcp_port` as a beacon, and dial
+/// nodes we hear.
+///
+/// Beacons go out on every LAN interface separately: to that subnet's
+/// broadcast address and to the multicast group with that interface chosen.
+/// A LAN with no router has no default route, and then the limited
+/// broadcast address (255.255.255.255) and default-interface multicast both
+/// fail; per-interface sending does not depend on a default route.
 async fn discovery_loop(inner: Arc<Inner>, sock: UdpSocket, port: u16) {
     let mut beacon = BEACON_MAGIC.to_vec();
     beacon.extend_from_slice(&inner.addr.0);
     beacon.extend_from_slice(&inner.listen_port.to_be_bytes());
     let mut t = tokio::time::interval(Duration::from_secs(5));
     let mut buf = [0u8; 64];
+    let mut joined: HashSet<std::net::Ipv4Addr> = HashSet::new();
+    let mut warned: HashSet<String> = HashSet::new();
     loop {
         tokio::select! {
             _ = t.tick() => {
+                let mut report = vec![];
+                for (name, ip, bc) in lan_interfaces() {
+                    let sref = socket2::SockRef::from(&sock);
+                    let mut errs = vec![];
+                    if !joined.contains(&ip) {
+                        match sref.join_multicast_v4(&DISCOVERY_GROUP, &ip) {
+                            // In use: already joined there (default interface at bind).
+                            Ok(()) => { joined.insert(ip); }
+                            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => { joined.insert(ip); }
+                            Err(e) => errs.push(format!("join: {e}")),
+                        }
+                    }
+                    if let Err(e) = sock.send_to(&beacon, (bc, port)).await {
+                        errs.push(format!("broadcast: {e}"));
+                    }
+                    let mc = match sref.set_multicast_if_v4(&ip) {
+                        Ok(()) => sock.send_to(&beacon, (DISCOVERY_GROUP, port)).await.map(|_| ()),
+                        Err(e) => Err(e),
+                    };
+                    if let Err(e) = mc {
+                        errs.push(format!("multicast: {e}"));
+                    }
+                    let line = if errs.is_empty() {
+                        format!("{name} {ip} -> {bc}: ok")
+                    } else {
+                        format!("{name} {ip} -> {bc}: {}", errs.join("; "))
+                    };
+                    if !errs.is_empty() && warned.insert(line.clone()) {
+                        inner.log(&format!("discovery on {line}"));
+                    }
+                    report.push(line);
+                }
+                // Also the limited broadcast, for hosts whose interfaces could
+                // not be listed. Fails harmlessly without a default route.
                 let _ = sock.send_to(&beacon, ("255.255.255.255", port)).await;
-                let _ = sock.send_to(&beacon, (DISCOVERY_GROUP, port)).await;
+                if report.is_empty() {
+                    report.push("no LAN interface found".into());
+                }
+                inner.st.lock().unwrap().discovery = report;
             }
             r = sock.recv_from(&mut buf) => {
                 let Ok((n, from)) = r else { continue };
@@ -1591,7 +1663,10 @@ async fn discovery_loop(inner: Arc<Inner>, sock: UdpSocket, port: u16) {
                 }
                 {
                     let mut st = inner.st.lock().unwrap();
-                    if st.links.values().any(|l| l.peer_addr == peer) || !st.dialing.insert(peer) {
+                    if st.links.values().any(|l| l.peer_addr == peer)
+                        || st.dialing.len() >= MAX_DISCOVERY_DIALS
+                        || !st.dialing.insert(peer)
+                    {
                         continue;
                     }
                 }

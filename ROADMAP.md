@@ -55,8 +55,8 @@ From Phase 3 on, CI MUST run:
 | O3. End-to-end encryption (X25519, HKDF-SHA256, ChaCha20-Poly1305) with sender signatures | ✅ implemented, tamper and spoofing tests |
 | O4. Store-and-forward queue | ✅ in memory; tested with recipient offline and back |
 | O5. Messaging with delivery receipts; static sites; local browser gateway and CLI | ✅ implemented, tested, smoke-run with 3 processes |
-| O6. LAN discovery (UDP broadcast and multicast) | 🟨 implemented, **not verified** on a real LAN |
-| O7. Two-machine test on a LAN with no upstream, recorded | ⬜ |
+| O6. LAN discovery (UDP broadcast and multicast) | 🟨 per-interface beacons work with no default route; verified between Linux hosts on isolated virtual LANs ([O7 report](research/experiments/0003-o7-lan-field-test/README.md)). Not yet seen on real Wi-Fi, macOS-to-macOS or Windows |
+| O7. Two-machine test on a LAN with no upstream, recorded | 🟨 `qxp fieldtest` built. Virtual runs recorded ([report](research/experiments/0003-o7-lan-field-test/README.md)): 2 hosts on one LAN and 3 hosts on two segments, no internet, discovery only, all checks pass after one fix. **Physical two-machine run still to do** |
 | O8. CI (fmt, clippy, tests, `cargo audit`) and reproducible release binaries | 🟨 CI on Linux, macOS, Windows; release binaries ⬜ |
 | O9. Persistent queue; delivery retry and expiry on the sender side | ⬜ |
 | O10. Link encryption, abuse limits, contacts-only; authenticated route metrics (blackhole resistance) | ✅ implemented and tested on loopback ([ADR-0028](docs/adr/0028-overlay-link-security-and-abuse-limits.md), [ADR-0029](docs/adr/0029-blackhole-resistant-routing.md), [threat model](docs/overlay-threat-model.md)); not measured on a real network |

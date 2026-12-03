@@ -58,6 +58,7 @@ STRIDE category in brackets: **S**poofing, **T**ampering, **R**epudiation, **I**
 | T21 [I] | A7 or another local user reads `identity.key` | Created 0600 in a 0700 data directory; the node **refuses to start** if the key is readable by group or others; key buffers zeroized | `identity::persist` (refuses 0644) | Key is not encrypted at rest. Anyone with your account or an unencrypted backup has it. Use full-disk encryption |
 | T22 [T] | Vulnerable dependency | `Cargo.lock` committed, `--locked` builds, `cargo audit --deny warnings` in CI | `.github/workflows/ci.yml` | Audit only catches already-published advisories |
 | T24 [T] | A4 lowers the hop count to look like the shortest path | Origin signs `anchor = H^16(seed)`; each hop applies `H` once; receivers check the chain. Lowering the count needs a SHA-256 preimage | `wire::tests::hop_count_cannot_be_lowered` | A relay can skip its own increment (look one hop closer). Colluding relays each gain one hop |
+| T25 [D] | A2/A3 on the LAN forges discovery beacons to make nodes dial chosen addresses (wasted dials, or connection attempts aimed at a third host) | Beacons only trigger a dial; the Noise handshake and Ed25519 binding authenticate whatever answers (T4, T5). At most 8 discovery dials at once; one dial per address at a time | O7 virtual LAN run ([report](../research/experiments/0003-o7-lan-field-test/README.md)) shows discovery working; no test for forged beacons | Beacons are unauthenticated. A LAN attacker can keep the 8 dial slots busy, delaying discovery of real peers (explicit `--peer` links are unaffected), and can make nodes send TCP connection attempts to any LAN address |
 | T23 [R] | Sender later denies sending a message | Message signature is inside the ciphertext; the recipient can show it to others | — | QXP gives **no deniability**: recipients hold a transferable signature |
 
 ## 4. What would change this assessment
@@ -72,4 +73,5 @@ STRIDE category in brackets: **S**poofing, **T**ampering, **R**epudiation, **I**
 
 - 2026-12-03: First version, written with link encryption, abuse limits and contacts-only mode.
 - 2026-12-03: T11 updated and T24 added for hash-chain hop counts and receipt-driven multipath (ADR-0029).
+- 2026-12-03: T25 added: discovery now sends per-interface beacons (found by the O7 run) and caps discovery dials at 8.
 - 2026-12-03: T22 in practice: the new CI audit flagged RUSTSEC-2026-0620 (`curve25519-dalek` 4.1.3, AVX-512 scalar multiplication bug). Fixed by moving to `ed25519-dalek` and `x25519-dalek` 3.0, which use the patched `curve25519-dalek` 5.1.

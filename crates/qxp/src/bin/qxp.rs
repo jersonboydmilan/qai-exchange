@@ -89,6 +89,38 @@ enum Cmd {
         #[arg(long)]
         remove: bool,
     },
+    /// Check that this machine can reach others and exchange messages and
+    /// files with them, and write a report. Run it on every machine at once.
+    /// Uses its own data directory (<data>/fieldtest) and identity.
+    Fieldtest {
+        /// Label for this machine in the report.
+        #[arg(long)]
+        name: String,
+        /// Number of other machines this one should reach.
+        #[arg(long, default_value_t = 1)]
+        expect: usize,
+        /// TCP address to accept links on.
+        #[arg(long, default_value = "0.0.0.0:4242")]
+        listen: SocketAddr,
+        /// Peer to link to (host:port) instead of, or as well as, discovery.
+        #[arg(long = "peer")]
+        peers: Vec<String>,
+        /// Disable LAN discovery.
+        #[arg(long)]
+        no_discovery: bool,
+        /// UDP port for LAN discovery.
+        #[arg(long, default_value_t = 4243)]
+        discovery_port: u16,
+        /// Seconds to wait for each step.
+        #[arg(long, default_value_t = 120)]
+        timeout: u64,
+        /// Seconds to keep running afterwards, so other machines can finish.
+        #[arg(long, default_value_t = 60)]
+        linger: u64,
+        /// Write the report here as well as to stdout.
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
 }
 
 fn data_dir(cli: &Option<PathBuf>) -> PathBuf {
@@ -224,7 +256,47 @@ fn main() -> Result<()> {
             println!("{}", if remove { "removed" } else { "saved" });
             Ok(())
         }
+        Cmd::Fieldtest {
+            name,
+            expect,
+            listen,
+            peers,
+            no_discovery,
+            discovery_port,
+            timeout,
+            linger,
+            out,
+        } => {
+            let o = qxp::fieldtest::Options {
+                listen,
+                peers,
+                discovery: (!no_discovery).then_some(discovery_port),
+                expect,
+                timeout: Duration::from_secs(timeout),
+                linger: Duration::from_secs(linger),
+                ..qxp::fieldtest::Options::new(dir.join("fieldtest"), &name)
+            };
+            eprintln!(
+                "field test \"{name}\": waiting for {expect} other node(s) (up to {timeout}s per step)..."
+            );
+            let report = fieldtest(o)?;
+            let md = report.markdown();
+            println!("{md}");
+            if let Some(f) = out {
+                std::fs::write(&f, &md)?;
+                eprintln!("report written to {}", f.display());
+            }
+            if !report.passed() {
+                bail!("field test failed");
+            }
+            Ok(())
+        }
     }
+}
+
+#[tokio::main]
+async fn fieldtest(o: qxp::fieldtest::Options) -> Result<qxp::fieldtest::Report> {
+    qxp::fieldtest::run(o).await
 }
 
 #[tokio::main]
@@ -339,6 +411,9 @@ fn print_status(v: &serde_json::Value) {
         "known identities: {}   queued packets: {}",
         s["known"], s["queued"]
     );
+    for d in s["discovery"].as_array().into_iter().flatten() {
+        println!("discovery: {}", d.as_str().unwrap_or("?"));
+    }
     if s["contacts_only"].as_bool() == Some(true) {
         println!(
             "contacts-only: messages from non-contacts are dropped ({} so far)",

@@ -8,12 +8,14 @@
 //! * [`node`]: links, signed announces, routing and store-and-forward.
 //! * [`site`]: serving a node's published files.
 //! * [`gateway`]: local HTTP gateway for browsers and the CLI.
+//! * [`fieldtest`]: the recorded multi-machine test behind `qxp fieldtest`.
 //!
 //! Threat model: `docs/overlay-threat-model.md`.
 
 #![forbid(unsafe_code)]
 
 pub mod e2e;
+pub mod fieldtest;
 pub mod gateway;
 pub mod identity;
 pub mod link;

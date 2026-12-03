@@ -244,3 +244,34 @@ async fn gateway_security_and_browsing() {
     })
     .await;
 }
+
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn fieldtest_passes_between_two_nodes() {
+    use qxp::fieldtest::{run, Options};
+    let dir = TempDir::new().unwrap();
+    let (pa, pb) = (free_port(), free_port());
+    let opts = |name: &str, me: u16, other: u16| Options {
+        listen: format!("127.0.0.1:{me}").parse().unwrap(),
+        peers: vec![format!("127.0.0.1:{other}")],
+        discovery: None,
+        expect: 1,
+        timeout: Duration::from_secs(20),
+        linger: Duration::from_secs(3),
+        announce_interval: Duration::from_secs(1),
+        probe_upstream: false,
+        ..Options::new(dir.path().join(name), name)
+    };
+    let (a, b) = tokio::join!(run(opts("ft-a", pa, pb)), run(opts("ft-b", pb, pa)));
+    for r in [a.unwrap(), b.unwrap()] {
+        assert!(r.passed(), "{}", r.markdown());
+        assert_eq!(r.checks.len(), 6, "{}", r.markdown());
+    }
+}

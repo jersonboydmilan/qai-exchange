@@ -35,7 +35,7 @@ QXP node running
 
 ## 3. Connect nodes
 
-**On the same LAN (no internet needed):** start `qxp run` on each machine. The nodes find each other with UDP broadcast and multicast on port 4243, then link over TCP port 4242. Allow both ports in your firewall.
+**On the same LAN (no internet needed):** start `qxp run` on each machine. The nodes find each other with UDP broadcast and multicast on port 4243, then link over TCP port 4242. Allow both ports in your firewall. This works with no router or internet at all, for example over a cable or a switch. `qxp status` shows a `discovery:` line per network interface; an error there means beacons are not getting out.
 
 **Anywhere else, or if discovery is blocked:** point one node at another:
 
@@ -93,6 +93,7 @@ Sites are static: HTML, CSS, images, text and PDF, up to 768 KiB per file. Scrip
 | `qxp contacts` | List your contacts |
 | `qxp contact ADDRESS NAME` | Save an address under a name only you see |
 | `qxp contact ADDRESS --remove` | Remove a contact |
+| `qxp fieldtest --name N [--expect K] [--peer HOST:PORT]... [--no-discovery] [--timeout S] [--linger S] [-o FILE]` | Test this machine against K others and write a report ([§10](#10-field-test-two-or-more-machines)) |
 
 Use `--data DIR` (or set `QXP_HOME`) to run several nodes on one machine. Give each its own `--listen` and `--gateway` port.
 
@@ -147,3 +148,21 @@ qxp --data /tmp/qc inbox
 - **Know what is hidden.** Links between nodes are encrypted, and messages are encrypted end to end. Relays still see which addresses talk to each other, and anyone watching your network sees which IP addresses you connect to. QXP does not make you anonymous.
 
 What is defended and what is not: [overlay threat model](overlay-threat-model.md) and [limitations §8](limitations.md#8-qxp-overlay-prototype).
+
+## 10. Field test: two or more machines
+
+`qxp fieldtest` checks that QXP works between real machines and writes a report you can share. Run it on each machine at roughly the same time:
+
+```bash
+qxp fieldtest --name kitchen-laptop --expect 1 --out report.md
+```
+
+`--expect` is the number of *other* machines. Each machine then:
+1. records whether it can reach the internet (so a report can show the test ran offline);
+2. waits up to 120 s to find the others by LAN discovery;
+3. for each one: sends a message and waits for the receipt, fetches a page and a 700 KB file (checking its SHA-256), and opens the page through the browser gateway;
+4. waits for a message from each of the others, keeps running 60 s more so slower machines can finish, then prints `QXP field test: PASS` or `FAIL` and a table of checks.
+
+The test uses its own identity in a `fieldtest/` folder under your data directory, so it does not touch your normal address or inbox. To test with no internet, unplug the router's uplink, or connect the machines with a switch, a cable, or a phone hotspot with mobile data off. If discovery is blocked on your network, add `--peer OTHER-IP:4242`.
+
+Please send reports from real networks: the project has so far run this only on virtual machines ([O7 report](../research/experiments/0003-o7-lan-field-test/README.md)).
