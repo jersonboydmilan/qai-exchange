@@ -100,9 +100,11 @@ const QUEUE_MAGIC: &[u8; 8] = b"QXPQUE1\n";
 const SERIAL_COST: u8 = 3;
 
 mod blobs;
+mod jobs;
 mod serial_link;
 
 pub use blobs::{BlobInfo, FetchReport, NameInfo};
+pub use jobs::{JobCtx, JobInfo, Service};
 
 /// Node configuration.
 #[derive(Clone, Debug)]
@@ -132,6 +134,8 @@ pub struct Config {
     /// Serial ports and radio modems to run links over, as
     /// `PATH[:BAUD][,rate=BYTES_PER_SEC]` (see [`serial::SerialSpec`]).
     pub serial: Vec<String>,
+    /// Run jobs for any node, not only contacts (ADR-0032).
+    pub jobs_open: bool,
 }
 
 impl Config {
@@ -149,6 +153,7 @@ impl Config {
             ack_timeout: Duration::from_secs(15),
             message_ttl: MESSAGE_TTL,
             serial: vec![],
+            jobs_open: false,
         }
     }
 }
@@ -423,6 +428,11 @@ struct State {
     names: HashMap<(Address, String), crate::names::NameRecord>,
     /// Blob downloads in progress or failed, by blob id.
     fetches: HashMap<blob::Hash, blobs::FetchState>,
+    /// Services this node runs for others, by name (ADR-0032).
+    services: HashMap<String, jobs::Service>,
+    /// Jobs run for others, and jobs this node asked others to run.
+    served: jobs::ServedMap,
+    mine: jobs::MineMap,
     my_seq: u64,
     known_dirty: bool,
     dialing: HashSet<Address>,
@@ -455,6 +465,10 @@ struct Inner {
     blobs: blob::Store,
     /// Block requests being answered at once.
     serve_slots: Arc<Semaphore>,
+    /// Jobs running at once.
+    job_slots: Arc<Semaphore>,
+    /// Held while writing `jobs.json`.
+    jobs_io: Mutex<()>,
     st: Mutex<State>,
     stopped: AtomicBool,
     /// Generations of `queue.bin` and `outbox.json` last written. Held while writing.
@@ -637,6 +651,7 @@ impl Node {
         load_queue(&cfg.data_dir, &mut st);
         st.contacts = load_contacts(&cfg.data_dir);
         st.names = blobs::load_names(&cfg.data_dir);
+        (st.mine, st.served) = jobs::load_jobs(&cfg.data_dir);
         let blob_store = blob::Store::new(cfg.data_dir.join("blobs"));
 
         let inner = Arc::new(Inner {
@@ -650,6 +665,8 @@ impl Node {
             listen_port,
             blobs: blob_store,
             serve_slots: Arc::new(Semaphore::new(blobs::SERVE_SLOTS)),
+            job_slots: Arc::new(Semaphore::new(jobs::JOB_SLOTS)),
+            jobs_io: Mutex::new(()),
             st: Mutex::new(st),
             stopped: AtomicBool::new(false),
             written: Mutex::new((0, 0)),
@@ -676,6 +693,7 @@ impl Node {
             }
         }
         node.resume_fetches();
+        node.resume_jobs();
         inner.log(&format!("node {} listening on port {}", addr, listen_port));
         Ok(node)
     }
@@ -1644,9 +1662,11 @@ impl Inner {
             }
             AppMsg::BlockGet { .. } => self.serve_blocks(from, msg),
             AppMsg::NameGet { .. } => self.serve_name(from, msg),
+            AppMsg::JobSubmit { .. } | AppMsg::JobQuery { .. } => self.serve_job(from, msg),
             AppMsg::Resp { req_id, .. }
             | AppMsg::Blocks { req_id, .. }
-            | AppMsg::Name { req_id, .. } => {
+            | AppMsg::Name { req_id, .. }
+            | AppMsg::JobStatus { req_id, .. } => {
                 let mut st = self.st.lock().unwrap();
                 Self::settle(&mut st, &req_id, &from);
                 // Only the node asked may answer.

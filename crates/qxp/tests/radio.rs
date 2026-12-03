@@ -415,3 +415,67 @@ async fn robot_fetches_a_map_over_the_radio_across_an_outage() {
     assert_eq!(std::fs::read(out).unwrap(), map);
     assert!(links(&robot, "tcp").is_empty(), "radio only");
 }
+
+/// A robot sends a camera frame over a lossy radio to its base station,
+/// which runs a detector its operator installed. The radio drops out while
+/// the job runs; the robot gets the result and a receipt that verifies.
+#[tokio::test(flavor = "multi_thread")]
+async fn robot_runs_a_job_on_its_base_station_over_the_radio() {
+    let dir = TempDir::new().unwrap();
+    let base = start(cfg(&dir, "base", 0, &[])).await;
+    let robot = start(cfg(&dir, "robot", 0, &[])).await;
+    let air = Air {
+        rate: 4000,
+        drop: 0.0001,
+        flip: 0.0001,
+    };
+    let on = radio(&robot, &base, air);
+    wait_for("routes over the radio", WAIT, || {
+        has_route(&robot, base.address()) && has_route(&base, robot.address())
+    })
+    .await;
+    base.set_contact(&robot.address(), "rover-1").unwrap();
+    base.add_service(
+        "vision/detect",
+        qxp::Service::func("detector 0.3", |ctx: &qxp::JobCtx| {
+            std::thread::sleep(Duration::from_secs(3));
+            let frame = std::fs::read(&ctx.inputs[0])?;
+            Ok(format!("2 obstacles in {} bytes", frame.len()).into_bytes())
+        }),
+    )
+    .unwrap();
+
+    let mut frame = vec![0u8; 8_000];
+    StdRng::seed_from_u64(9).fill(&mut frame[..]);
+    let file = dir.path().join("frame.raw");
+    std::fs::write(&file, &frame).unwrap();
+    let fid = qxp::blob::parse_id(&robot.blob_add(&file).unwrap().id).unwrap();
+    let id = robot
+        .job_submit(base.address(), "vision/detect", b"min-size 20cm", &[fid])
+        .unwrap();
+    // The base has fetched the frame and started; cut the radio now.
+    wait_for("job running on the base", WAIT_LONG, || {
+        base.jobs().iter().any(|j| j.state == "running")
+    })
+    .await;
+    on.store(false, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    on.store(true, Ordering::SeqCst);
+    let j = robot.job_wait(&id, Duration::from_secs(180)).await.unwrap();
+    assert_eq!(j.outcome.as_deref(), Some("ok"), "{j:?}");
+    let out = dir.path().join("detections");
+    robot
+        .blob_export(
+            &qxp::blob::parse_id(j.output.as_deref().unwrap()).unwrap(),
+            &out,
+        )
+        .unwrap();
+    assert_eq!(std::fs::read(out).unwrap(), b"2 obstacles in 8000 bytes");
+    let extra = qxp::jobs::Extra {
+        params: Some(b"min-size 20cm"),
+        inputs: vec![&frame],
+        ..Default::default()
+    };
+    assert!(robot.job_bundle(&id).unwrap().verify(&extra).unwrap().ok());
+    assert!(links(&robot, "tcp").is_empty(), "radio only");
+}

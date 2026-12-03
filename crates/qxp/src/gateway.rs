@@ -24,6 +24,7 @@ use tokio::task::JoinHandle;
 
 use crate::blob;
 use crate::identity::{write_private, Address};
+use crate::jobs;
 use crate::names::{self, Target};
 use crate::node::{NameInfo, Node};
 
@@ -296,6 +297,21 @@ struct ResolveBody {
     from: Vec<String>,
 }
 
+#[derive(Deserialize)]
+struct JobRunBody {
+    /// An address, a contact's name, or "me".
+    executor: String,
+    service: String,
+    /// Parameters as text, or as hex in `params_hex`.
+    #[serde(default)]
+    params: String,
+    #[serde(default)]
+    params_hex: Option<String>,
+    /// Blob ids held here.
+    #[serde(default)]
+    inputs: Vec<String>,
+}
+
 fn addrs(v: &[String]) -> Result<Vec<Address>> {
     v.iter().map(|s| s.parse()).collect()
 }
@@ -516,6 +532,52 @@ async fn api_call(node: &Arc<Node>, method: &str, api: &str, body: &[u8]) -> Res
                     )))
                 }
                 Err(e) => Resp::err(404, &format!("{e:#}")),
+            }
+        }
+        ("GET", "services") => Resp::json(serde_json::json!(node
+            .services()
+            .into_iter()
+            .map(|(name, runs)| serde_json::json!({ "name": name, "runs": runs }))
+            .collect::<Vec<_>>())),
+        ("GET", "jobs") => Resp::json(serde_json::json!(node.jobs())),
+        ("POST", "jobs/run") => {
+            let Ok(b) = serde_json::from_slice::<JobRunBody>(body) else {
+                return Resp::err(400, "expected {executor, service, params, inputs}");
+            };
+            let r = (|| {
+                let executor = node.owner_of(b.executor.trim())?;
+                let params = match &b.params_hex {
+                    Some(h) => jobs::from_hex(h)?,
+                    None => b.params.clone().into_bytes(),
+                };
+                let inputs = b
+                    .inputs
+                    .iter()
+                    .map(|s| blob::parse_id(s))
+                    .collect::<Result<Vec<_>>>()?;
+                node.job_submit(executor, &b.service, &params, &inputs)
+            })();
+            match r {
+                Ok(id) => Resp::json(serde_json::json!({ "job_id": id })),
+                Err(e) => Resp::err(400, &format!("{e:#}")),
+            }
+        }
+        ("POST", "jobs/bundle") => {
+            let Ok(b) = serde_json::from_slice::<IdBody>(body) else {
+                return Resp::err(400, "expected {id}");
+            };
+            match node.job_bundle(&b.id) {
+                Ok(bundle) => Resp::json(serde_json::json!(bundle)),
+                Err(e) => Resp::err(404, &format!("{e:#}")),
+            }
+        }
+        ("POST", "jobs/rm") => {
+            let Ok(b) = serde_json::from_slice::<IdBody>(body) else {
+                return Resp::err(400, "expected {id}");
+            };
+            match node.job_remove(&b.id) {
+                Ok(found) => Resp::json(serde_json::json!({ "removed": found })),
+                Err(e) => Resp::err(400, &format!("{e:#}")),
             }
         }
         _ => Resp::err(404, "unknown API call"),

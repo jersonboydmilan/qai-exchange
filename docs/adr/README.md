@@ -44,6 +44,7 @@ These ADRs were split out of [architecture §15](../architecture.md#15-initial-a
 | [0029](0029-blackhole-resistant-routing.md) | Hop-count hash chains and receipt-driven multipath to resist blackhole relays | Accepted |
 | [0030](0030-serial-and-radio-links.md) | Links over serial ports and radio modems, for machines with no IP network | Accepted |
 | [0031](0031-large-files-mirrors-and-signed-names.md) | Large files in a hash tree, content-addressed mirrors, and names signed under the owner's key | Accepted |
+| [0032](0032-remote-jobs-with-signed-receipts.md) | Remote jobs over the overlay with signed requests and receipts (overlay side of O13; not VCX) | Accepted |
 
 ## Template
 

@@ -18,6 +18,7 @@ The QXP overlay is a self-addressed network ([ADR-0027](docs/adr/0027-offline-ca
 - **It runs anywhere nodes share a link:** a Wi-Fi router with no internet, a cable, the internet itself, or a serial line or radio with no IP at all.
 - **Robots, drones and sensors can join without IP.** `--serial` runs a link over a UART, a drone telemetry radio, a LoRa modem or Bluetooth serial, so a robot behind a radio is reachable by its key from anywhere its base station connects to ([getting started §11](docs/getting-started.md#11-robots-drones-and-sensors-serial-and-radio-links)).
 - **Large files spread from node to node.** `qxp blob` publishes maps, models and firmware under the hash of their contents. Any node that has a copy serves it, every piece is checked, and downloads resume after an outage. Names like `hq/maps/site-3` are signed by the owner's key ([getting started §12](docs/getting-started.md#12-large-files-mirrors-and-names)).
+- **Robots can hand heavy work to a machine nearby.** `qxp job run` asks another node to run one of the services its operator installed (path planning, detection) on your files. The result comes back with a receipt signed by the executor, which anyone can check offline; jobs survive radio outages and restarts ([getting started §13](docs/getting-started.md#13-run-jobs-on-another-machine)). This is a signed record, not VCX evidence.
 
 ```bash
 cargo build --release
@@ -31,7 +32,7 @@ Release binaries for Linux, macOS and Windows will be on the releases page, with
 
 Then open http://127.0.0.1:4280/ for your inbox, the send box, the nodes you can reach and a site browser. On a LAN, nodes find each other automatically; elsewhere, add `--peer HOST:4242`. Put files in `~/.qxp/site/` to publish a website that others open at `http://127.0.0.1:4280/qxp/<your-address>/`.
 
-Tests (59: unit, multi-node integration over loopback, and adversarial tests: eavesdropper, tampering relay, garbage peer, connection flood, Sybil flood, blackhole relay, fuzzed decoders, restarts and expiry, a two-node field test, simulated lossy radio links including a robot–radio–base–TCP–operator chain and an intruder on the radio channel, and large files: a lying mirror, name rollback, a download resumed after a restart, and a map fetched over a lossy radio across an outage):
+Tests (69: unit, multi-node integration over loopback, and adversarial tests: eavesdropper, tampering relay, garbage peer, connection flood, Sybil flood, blackhole relay, fuzzed decoders, restarts and expiry, a two-node field test, simulated lossy radio links including a robot–radio–base–TCP–operator chain and an intruder on the radio channel, and large files: a lying mirror, name rollback, a download resumed after a restart, and a map fetched over a lossy radio across an outage; and remote jobs: strangers refused, forged and swapped receipts caught, jobs surviving restarts on either side and a radio outage):
 
 ```bash
 cargo test
@@ -44,6 +45,7 @@ cargo test
 - Messages to a node that stays offline more than 7 days expire undelivered.
 - Serial and radio links are point to point and tested only with simulated radios and pseudo-terminals, not real radio hardware yet. A radio transmitter can be seen, located and jammed.
 - Anyone who has a blob's id can download it, and the node serving it sees who asked. Encrypt private files first. Downloaded blobs stay until removed; there is no quota.
+- A job receipt is the executor's word: it does not prove the program ran or the result is right. Job services are not sandboxed.
 - LAN discovery is verified only between Linux hosts on virtual LANs with no internet ([O7 report](research/experiments/0003-o7-lan-field-test/README.md)). A run on two real machines is still to do: `qxp fieldtest` records one.
 
 Full list: [limitations §8](docs/limitations.md#8-qxp-overlay-prototype). Plan: [ROADMAP Track O](ROADMAP.md#track-o-qxp-overlay-network--prototype-running).

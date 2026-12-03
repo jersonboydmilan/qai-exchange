@@ -365,7 +365,7 @@ impl Inner {
         }
     }
 
-    fn fetch_running(&self, id: &Hash) -> bool {
+    pub(super) fn fetch_running(&self, id: &Hash) -> bool {
         self.st
             .lock()
             .unwrap()

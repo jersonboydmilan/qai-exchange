@@ -67,7 +67,7 @@ This document is normative for project communication. README files, talks, paper
 
 ## 8. QXP overlay prototype
 
-These apply to `crates/qxp` 0.1.x ([ADR-0027](adr/0027-offline-capable-overlay.md), [ADR-0028](adr/0028-overlay-link-security-and-abuse-limits.md), [ADR-0029](adr/0029-blackhole-resistant-routing.md), [ADR-0030](adr/0030-serial-and-radio-links.md), [ADR-0031](adr/0031-large-files-mirrors-and-signed-names.md)). Threats, mitigations and tests: [overlay threat model](overlay-threat-model.md).
+These apply to `crates/qxp` 0.1.x ([ADR-0027](adr/0027-offline-capable-overlay.md), [ADR-0028](adr/0028-overlay-link-security-and-abuse-limits.md), [ADR-0029](adr/0029-blackhole-resistant-routing.md), [ADR-0030](adr/0030-serial-and-radio-links.md), [ADR-0031](adr/0031-large-files-mirrors-and-signed-names.md), [ADR-0032](adr/0032-remote-jobs-with-signed-receipts.md)). Threats, mitigations and tests: [overlay threat model](overlay-threat-model.md).
 
 1. **It needs some physical link.** QXP removes the dependence on ISPs, DNS, certificate authorities and central servers. It does not create connectivity. Nodes must share some IP network (a LAN, ad-hoc Wi-Fi, a cable, the internet) or a point-to-point serial or radio link (§8.14).
 2. **Relays see metadata; no anonymity.** Links are encrypted (Noise NN, [ADR-0028](adr/0028-overlay-link-security-and-abuse-limits.md)), so a passive observer of a link sees only peer IP addresses, record sizes and timing. Every relay still sees the source and destination addresses, sizes and timing of what it forwards. Traffic analysis can link sender and recipient. QXP provides **no anonymity**.
@@ -90,3 +90,9 @@ These apply to `crates/qxp` 0.1.x ([ADR-0027](adr/0027-offline-capable-overlay.m
     - A mirror can keep serving an older name record (freeze) until it expires; it cannot serve an older one to a node that has seen the newer one, and cannot forge one. Records are not renewed automatically.
     - Over a radio, blobs need a `rate` of at least about 320 B/s.
     - Tested on loopback and simulated radios with up to four nodes; not on real radios or large fleets.
+16. **Remote jobs: a receipt is the executor's word, and services are not sandboxed.** `qxp job run` asks another node to run one of the services its operator installed (`qxp run --service`), and returns the result with a request and receipt that `qxp job verify` checks offline ([ADR-0032](adr/0032-remote-jobs-with-signed-receipts.md)). This is **not VCX**: there is no agreement, attestation, reproduction or evidence bundle, and VCX remains unimplemented. Limits:
+    - A receipt shows who asked for what and what the executor says it ran. It does not show that the program ran, that the program hash is true, or that the output is correct.
+    - Service programs run with the node's user account and process data from requesters; QXP does not sandbox them. Jobs come from contacts only unless `--jobs-open`.
+    - A job running when its executor restarts runs again. Services with side effects must be idempotent.
+    - The executor sees the job's parameters, inputs and outputs, and keeps the inputs and outputs until removed.
+    - Tested on loopback and a simulated radio, with test services; not with real robot software or radios.

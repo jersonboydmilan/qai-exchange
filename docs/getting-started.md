@@ -142,6 +142,10 @@ Sites are static: HTML, CSS, images, text and PDF, up to 768 KiB per file. Scrip
 | `qxp blob ls` / `qxp blob rm ID` | List blobs held or downloading / delete one or stop its download |
 | `qxp name set LABEL TARGET [--mirror NODE]... [--ttl-days D]` | Sign a name under your key for a blob id or a node address |
 | `qxp name get OWNER/LABEL [--from NODE]...` / `qxp name ls` | Look up a name / list names you own or have seen |
+| `qxp run ... --service NAME=PROGRAM [--jobs-open]` | Run PROGRAM for your contacts (or anyone) as a job service ([§13](#13-run-jobs-on-another-machine)) |
+| `qxp job run EXECUTOR SERVICE [--input FILE]... [--params TEXT] [-o FILE]` | Run a service on another node; saves the result and its receipt |
+| `qxp job ls` / `qxp job services` | List jobs (yours and those run for others) / services this node offers |
+| `qxp job verify RECEIPT [--params TEXT] [--input FILE]... [--output FILE]` | Check a receipt offline; no node needed |
 | `qxp fieldtest --name N [--expect K] [--peer HOST:PORT]... [--no-discovery] [--timeout S] [--linger S] [-o FILE]` | Test this machine against K others and write a report ([§10](#10-field-test-two-or-more-machines)) |
 
 Use `--data DIR` (or set `QXP_HOME`) to run several nodes on one machine. Give each its own `--listen` and `--gateway` port.
@@ -160,6 +164,7 @@ Use `--data DIR` (or set `QXP_HOME`) to run several nodes on one machine. Give e
 | `site/` | Your published website |
 | `blobs/` | Large files you published or downloaded, each with its hash tree and download progress |
 | `names.json` | Signed name records: yours, and those you have looked up |
+| `jobs.json` | Jobs you asked for and jobs you ran for others, with their signed requests and receipts |
 
 ## 8. Try it on one machine
 
@@ -281,3 +286,43 @@ What to know:
 - **Radio links carry blobs** at their own pace, in pieces sized to fit; set `rate` to at least about 320 B/s.
 
 Design and limits: [ADR-0031](adr/0031-large-files-mirrors-and-signed-names.md), [limitations §8.15](limitations.md#8-qxp-overlay-prototype).
+
+## 13. Run jobs on another machine
+
+A robot with little compute can ask a stronger machine nearby (an edge computer at the base station, a vehicle's main computer) to do the heavy work: plan a path, detect objects in a camera frame, build a map. The job and its result travel over any link QXP has, radio included, and survive outages.
+
+On the machine that does the work, install a **service**: a program that reads its parameters on stdin, gets the input files as arguments, and writes the result to stdout.
+
+```bash
+qxp run --name edge --service "plan=/opt/planner/bin/plan --fast"
+qxp contact <robot-address> rover-1
+```
+
+Only your contacts may submit jobs (add `--jobs-open` to accept anyone). Nobody can run anything except the services you installed.
+
+On the robot (with the edge computer saved as contact `edge`):
+
+```bash
+qxp job run edge plan --input site-3.grid --params "goal 12 40" -o route.txt
+```
+
+The input file goes to the edge computer as a blob, checked piece by piece. The job runs there, and the result comes back into `route.txt`. A **receipt** is saved next to it in `route.txt.receipt.json`. If the radio drops out or either machine restarts, the job carries on and the result arrives later; `qxp job ls` shows where each job is.
+
+Anyone can check a receipt later, offline, with no node running:
+
+```bash
+qxp job verify route.txt.receipt.json --params "goal 12 40" --input site-3.grid --output route.txt
+```
+
+This checks:
+- that the robot signed the request;
+- that the edge computer signed the receipt for exactly that request;
+- that the files are the ones named in it.
+
+What to know:
+- **A receipt is the executor's word.** It shows which machine claims to have run which program (by hash) on which inputs, with which result. It does not prove that the program ran or that the result is right. `qxp job verify` says so every time. Use executors you trust.
+- **Your service sees what requesters send it.** Parameters and input files come from other machines; write the service to handle bad input. It runs with your account and is not sandboxed.
+- **A job can run twice** if the executor restarts while running it. Make services with side effects idempotent; `QXP_JOB_ID` identifies the job.
+- **Not VCX.** These receipts are a simple signed record, not the VCX agreements and evidence this project studies ([ADR-0032](adr/0032-remote-jobs-with-signed-receipts.md)).
+
+Library use: `Node::add_service(name, Service::func(version, |ctx| ...))` installs a function as a service; `Node::job_submit` and `Node::job_wait` submit and wait. Design and limits: [ADR-0032](adr/0032-remote-jobs-with-signed-receipts.md), [limitations §8.16](limitations.md#8-qxp-overlay-prototype).

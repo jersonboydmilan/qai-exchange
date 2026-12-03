@@ -19,7 +19,7 @@ use zeroize::Zeroizing;
 
 use crate::identity::{random_secret, Address, Identity, PublicId};
 use crate::wire::{Data, MAX_HOPS, R, W};
-use crate::{blob, names};
+use crate::{blob, jobs, names};
 
 const DATA_CTX: &[u8] = b"qxp-data-v0";
 const KDF_INFO: &[u8] = b"qxp-e2e-v0";
@@ -36,6 +36,9 @@ const A_BLOCK_GET: u8 = 0x14;
 const A_BLOCKS: u8 = 0x15;
 const A_NAME_GET: u8 = 0x16;
 const A_NAME: u8 = 0x17;
+const A_JOB_SUBMIT: u8 = 0x18;
+const A_JOB_QUERY: u8 = 0x19;
+const A_JOB_STATUS: u8 = 0x1a;
 
 /// Most blocks in one `Blocks` answer.
 pub const MAX_BLOCKS: usize = 512;
@@ -43,6 +46,22 @@ pub const MAX_BLOCKS: usize = 512;
 pub const BLOCKS_OK: u8 = 0;
 pub const BLOCKS_NOT_FOUND: u8 = 1;
 pub const BLOCKS_BUSY: u8 = 2;
+
+/// `JobStatus` states.
+/// Accepted; waiting for a slot or fetching inputs.
+pub const JOB_QUEUED: u8 = 0;
+pub const JOB_RUNNING: u8 = 1;
+/// Finished; the status carries the signed receipt.
+pub const JOB_DONE: u8 = 2;
+/// Refused (not allowed, no such service, bad request). Final.
+pub const JOB_REJECTED: u8 = 3;
+/// The executor holds no such job (it never arrived, or the executor
+/// restarted): submit it again.
+pub const JOB_UNKNOWN: u8 = 4;
+/// The executor has no room now: submit it again later.
+pub const JOB_BUSY: u8 = 5;
+/// Accepted, but could not be run (inputs unavailable). Final; no receipt.
+pub const JOB_FAILED: u8 = 6;
 
 /// Application messages carried inside sealed packets.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,6 +109,24 @@ pub enum AppMsg {
     Name {
         req_id: [u8; 16],
         record: Option<Vec<u8>>,
+    },
+    /// Ask the recipient to run a job: an encoded, signed `jobs::JobRequest`
+    /// and the parameters it commits to.
+    JobSubmit {
+        req_id: [u8; 16],
+        request: Vec<u8>,
+        params: Vec<u8>,
+    },
+    /// Ask for the state of a job submitted earlier.
+    JobQuery { req_id: [u8; 16], job_id: [u8; 16] },
+    /// Answer to `JobSubmit` or `JobQuery`.
+    JobStatus {
+        req_id: [u8; 16],
+        job_id: [u8; 16],
+        state: u8,
+        detail: String,
+        /// An encoded `jobs::JobReceipt`, once the job is done.
+        receipt: Option<Vec<u8>>,
     },
 }
 
@@ -164,6 +201,30 @@ impl AppMsg {
             AppMsg::Name { req_id, record } => {
                 w.u8(A_NAME).raw(req_id);
                 match record {
+                    Some(r) => w.u8(1).b16(r),
+                    None => w.u8(0),
+                };
+            }
+            AppMsg::JobSubmit {
+                req_id,
+                request,
+                params,
+            } => {
+                w.u8(A_JOB_SUBMIT).raw(req_id).b16(request).b32(params);
+            }
+            AppMsg::JobQuery { req_id, job_id } => {
+                w.u8(A_JOB_QUERY).raw(req_id).raw(job_id);
+            }
+            AppMsg::JobStatus {
+                req_id,
+                job_id,
+                state,
+                detail,
+                receipt,
+            } => {
+                let d = &detail.as_bytes()[..detail.len().min(jobs::MAX_DETAIL)];
+                w.u8(A_JOB_STATUS).raw(req_id).raw(job_id).u8(*state).b8(d);
+                match receipt {
                     Some(r) => w.u8(1).b16(r),
                     None => w.u8(0),
                 };
@@ -244,6 +305,42 @@ impl AppMsg {
                     f => bail!("bad record flag {f}"),
                 };
                 AppMsg::Name { req_id, record }
+            }
+            A_JOB_SUBMIT => {
+                let req_id = r.arr()?;
+                let request = r.b16()?;
+                ensure!(request.len() <= jobs::MAX_REQUEST, "job request too long");
+                AppMsg::JobSubmit {
+                    req_id,
+                    request: request.to_vec(),
+                    params: r.b32(jobs::MAX_PARAMS)?.to_vec(),
+                }
+            }
+            A_JOB_QUERY => AppMsg::JobQuery {
+                req_id: r.arr()?,
+                job_id: r.arr()?,
+            },
+            A_JOB_STATUS => {
+                let req_id = r.arr()?;
+                let job_id = r.arr()?;
+                let state = r.u8()?;
+                let detail = String::from_utf8_lossy(r.b8()?).into_owned();
+                let receipt = match r.u8()? {
+                    0 => None,
+                    1 => {
+                        let b = r.b16()?;
+                        ensure!(b.len() <= jobs::MAX_RECEIPT, "receipt too long");
+                        Some(b.to_vec())
+                    }
+                    f => bail!("bad receipt flag {f}"),
+                };
+                AppMsg::JobStatus {
+                    req_id,
+                    job_id,
+                    state,
+                    detail,
+                    receipt,
+                }
             }
             t => bail!("unknown app message {t:#x}"),
         };
@@ -466,6 +563,29 @@ mod tests {
             AppMsg::Name {
                 req_id: [10; 16],
                 record: None,
+            },
+            AppMsg::JobSubmit {
+                req_id: [11; 16],
+                request: vec![3; 300],
+                params: b"goal 3 4".to_vec(),
+            },
+            AppMsg::JobQuery {
+                req_id: [12; 16],
+                job_id: [13; 16],
+            },
+            AppMsg::JobStatus {
+                req_id: [14; 16],
+                job_id: [13; 16],
+                state: JOB_DONE,
+                detail: String::new(),
+                receipt: Some(vec![4; 250]),
+            },
+            AppMsg::JobStatus {
+                req_id: [14; 16],
+                job_id: [13; 16],
+                state: JOB_REJECTED,
+                detail: "no such service".into(),
+                receipt: None,
             },
         ] {
             let b = m.encode();

@@ -11,6 +11,8 @@
 //! * [`site`]: serving a node's published files.
 //! * [`blob`]: large files as hash trees, fetched from any node that holds them.
 //! * [`names`]: signed name records under an owner's key.
+//! * [`jobs`]: signed job requests and receipts, for running services on
+//!   other nodes (not VCX: see the module docs).
 //! * [`gateway`]: local HTTP gateway for browsers and the CLI.
 //! * [`fieldtest`]: the recorded multi-machine test behind `qxp fieldtest`.
 //!
@@ -23,6 +25,7 @@ pub mod e2e;
 pub mod fieldtest;
 pub mod gateway;
 pub mod identity;
+pub mod jobs;
 pub mod link;
 pub mod names;
 pub mod node;
@@ -32,4 +35,7 @@ pub mod wire;
 
 pub use identity::Address;
 pub use names::{NameRecord, Target};
-pub use node::{now_ms, BlobInfo, Config, Delivery, FetchReport, NameInfo, Node, OutboxItem};
+pub use node::{
+    now_ms, BlobInfo, Config, Delivery, FetchReport, JobCtx, JobInfo, NameInfo, Node, OutboxItem,
+    Service,
+};

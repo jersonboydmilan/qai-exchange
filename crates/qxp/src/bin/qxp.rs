@@ -11,7 +11,7 @@ use std::time::Duration;
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use qxp::identity::Identity;
-use qxp::{gateway, Address, Config, Node};
+use qxp::{gateway, jobs, Address, Config, Node, Service};
 
 #[derive(Parser)]
 #[command(
@@ -68,6 +68,19 @@ enum Cmd {
         /// Accept messages only from addresses in your contacts.
         #[arg(long)]
         contacts_only: bool,
+        /// Run a program for other nodes as a job service, as
+        /// NAME=PROGRAM [ARGS...], e.g. "plan=/opt/planner/bin/plan --fast".
+        /// The program gets the job's input files as extra arguments and its
+        /// parameters on stdin; its stdout is the result. Jobs are accepted
+        /// from your contacts only, unless --jobs-open. Repeatable.
+        #[arg(long = "service", value_parser = parse_service)]
+        services: Vec<(String, PathBuf, Vec<String>)>,
+        /// Seconds a job service may run before it is stopped.
+        #[arg(long, default_value_t = 600)]
+        service_timeout: u64,
+        /// Run jobs for any node, not only contacts.
+        #[arg(long)]
+        jobs_open: bool,
     },
     /// Print this node's address (creates an identity if none exists).
     Id,
@@ -108,6 +121,12 @@ enum Cmd {
     Name {
         #[command(subcommand)]
         cmd: NameCmd,
+    },
+    /// Jobs: ask another node to run one of its services on your files,
+    /// get the result and a signed receipt; check receipts offline.
+    Job {
+        #[command(subcommand)]
+        cmd: JobCmd,
     },
     /// Check that this machine can reach others and exchange messages and
     /// files with them, and write a report. Run it on every machine at once.
@@ -202,6 +221,81 @@ enum NameCmd {
     Ls,
 }
 
+#[derive(Subcommand)]
+enum JobCmd {
+    /// Ask EXECUTOR (a contact's name or an address) to run SERVICE on the
+    /// input files with the parameters; wait for the result, save it, and
+    /// save the signed request and receipt next to it.
+    Run {
+        executor: String,
+        service: String,
+        /// An input file (sent as a blob). Repeatable; order is kept.
+        #[arg(long = "input")]
+        inputs: Vec<PathBuf>,
+        /// Parameters, as text (the program reads them on stdin).
+        #[arg(long, conflicts_with = "params_file")]
+        params: Option<String>,
+        /// Parameters, from a file (at most 64 KiB).
+        #[arg(long)]
+        params_file: Option<PathBuf>,
+        /// Where to save the result. Default: SERVICE-JOBID.out
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Where to save the request and receipt. Default: OUTPUT.receipt.json
+        #[arg(long)]
+        receipt: Option<PathBuf>,
+        /// Submit and return; the job continues in the background.
+        #[arg(long)]
+        no_wait: bool,
+    },
+    /// List jobs: yours, then those this node ran for others.
+    Ls,
+    /// List the services this node runs for others.
+    Services,
+    /// Save a finished job's request and receipt to a file.
+    Receipt {
+        id: String,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Check a receipt file offline (no node needed): both signatures, that
+    /// the receipt answers the request, and any files given against it.
+    Verify {
+        receipt: PathBuf,
+        /// The parameters the request was made with.
+        #[arg(long, conflicts_with = "params_file")]
+        params: Option<String>,
+        #[arg(long)]
+        params_file: Option<PathBuf>,
+        /// The input files, in order.
+        #[arg(long = "input")]
+        inputs: Vec<PathBuf>,
+        /// The output file.
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+    /// Forget one of your jobs (stops working on it).
+    Rm { id: String },
+}
+
+fn parse_service(s: &str) -> std::result::Result<(String, PathBuf, Vec<String>), String> {
+    let (name, cmd) = s
+        .split_once('=')
+        .ok_or("expected NAME=PROGRAM [ARGS...], e.g. plan=/opt/planner/bin/plan")?;
+    qxp::names::check_label(name.trim()).map_err(|e| e.to_string())?;
+    let mut parts = cmd.split_whitespace();
+    let prog = PathBuf::from(parts.next().ok_or("no program given")?);
+    let prog = absolute(&prog).map_err(|e| e.to_string())?;
+    if !prog.is_file() {
+        return Err(format!("no such program: {}", prog.display()));
+    }
+    Ok((
+        name.trim().to_string(),
+        prog,
+        parts.map(String::from).collect(),
+    ))
+}
+
 fn data_dir(cli: &Option<PathBuf>) -> PathBuf {
     if let Some(d) = cli {
         return d.clone();
@@ -231,7 +325,18 @@ fn main() -> Result<()> {
             announce_secs,
             verbose,
             contacts_only,
+            services,
+            service_timeout,
+            jobs_open,
         } => {
+            let services = services
+                .into_iter()
+                .map(|(n, p, a)| {
+                    let s =
+                        Service::program(p, a).timeout(Duration::from_secs(service_timeout.max(1)));
+                    (n, s)
+                })
+                .collect();
             let cfg = Config {
                 data_dir: dir,
                 name,
@@ -243,9 +348,10 @@ fn main() -> Result<()> {
                 announce_interval: Duration::from_secs(announce_secs.max(1)),
                 verbose,
                 contacts_only,
+                jobs_open,
                 ..Config::new(PathBuf::new())
             };
-            run(cfg, gateway)
+            run(cfg, gateway, services)
         }
         Cmd::Id => {
             let id = Identity::load_or_create(&dir.join("identity.key"))?;
@@ -367,6 +473,7 @@ fn main() -> Result<()> {
         }
         Cmd::Blob { cmd } => blob_cmd(&dir, cmd),
         Cmd::Name { cmd } => name_cmd(&dir, cmd),
+        Cmd::Job { cmd } => job_cmd(&dir, cmd),
         Cmd::Fieldtest {
             name,
             expect,
@@ -460,6 +567,276 @@ fn print_name(v: &serde_json::Value) {
     }
     if shown != owner {
         println!("  owner: {owner}");
+    }
+}
+
+fn read_params(params: Option<String>, file: Option<PathBuf>) -> Result<Vec<u8>> {
+    Ok(match (params, file) {
+        (Some(p), _) => p.into_bytes(),
+        (None, Some(f)) => std::fs::read(&f).with_context(|| format!("reading {}", f.display()))?,
+        (None, None) => vec![],
+    })
+}
+
+fn print_job(j: &serde_json::Value) {
+    let peer = j["peer"].as_str().unwrap_or("?");
+    let peer = j["peer_contact"]
+        .as_str()
+        .map_or(peer.to_string(), |c| format!("{c} ({peer})"));
+    let side = if j["mine"].as_bool() == Some(true) {
+        format!("on {peer}")
+    } else {
+        format!("for {peer}")
+    };
+    let mut state = j["state"].as_str().unwrap_or("?").to_string();
+    if let Some(o) = j["outcome"].as_str() {
+        state = format!("{state}: {o}, exit {}", j["exit_code"]);
+    }
+    let detail = j["detail"].as_str().unwrap_or_default();
+    if !detail.is_empty() {
+        state = format!("{state} ({detail})");
+    }
+    println!(
+        "{} {} {side} [{state}]",
+        j["job_id"].as_str().unwrap_or("?"),
+        j["service"].as_str().unwrap_or("?")
+    );
+    if let Some(o) = j["output"].as_str() {
+        let held = if j["mine"].as_bool() == Some(true) && j["output_ready"].as_bool() != Some(true)
+        {
+            ", fetching"
+        } else {
+            ""
+        };
+        println!("  output: blob {o} ({} bytes{held})", j["output_size"]);
+    }
+}
+
+fn print_verdict(v: &jobs::Verdict) {
+    let r = &v.request;
+    let c = &v.receipt;
+    println!("job {} : service {}", blob_hex(&r.job_id), r.service);
+    println!("  requester: {}", r.requester_addr());
+    println!("  executor : {}", r.executor);
+    println!(
+        "  outcome  : {} (exit {}), {} ms by the executor's clock",
+        c.outcome.as_str(),
+        c.exit_code,
+        c.finished_ms - c.started_ms
+    );
+    println!("  program  : {}", blob_hex(&c.program));
+    for (n, (id, size)) in r.inputs.iter().enumerate() {
+        println!("  input {}  : blob {} ({size} bytes)", n + 1, blob_hex(id));
+    }
+    if let Some((id, size)) = c.output {
+        println!("  output   : blob {} ({size} bytes)", blob_hex(&id));
+    }
+    println!("checks:");
+    for (what, ok) in &v.checks {
+        println!("  [{}] {what}", if *ok { "ok" } else { "FAILED" });
+    }
+    println!("not established by this receipt:");
+    for n in jobs::NOT_ESTABLISHED {
+        println!("  - {n}");
+    }
+}
+
+fn blob_hex(b: &[u8]) -> String {
+    qxp::blob::to_hex(b)
+}
+
+fn job_cmd(dir: &Path, cmd: JobCmd) -> Result<()> {
+    match cmd {
+        JobCmd::Run {
+            executor,
+            service,
+            inputs,
+            params,
+            params_file,
+            output,
+            receipt,
+            no_wait,
+        } => {
+            let params = read_params(params, params_file)?;
+            let mut ids = Vec::new();
+            for f in &inputs {
+                let path = absolute(f)?;
+                let v = api(
+                    dir,
+                    "POST",
+                    "/api/blobs/add",
+                    Some(serde_json::json!({ "path": path.to_string_lossy() })),
+                )?;
+                ids.push(v["id"].as_str().unwrap_or_default().to_string());
+            }
+            let v = api(
+                dir,
+                "POST",
+                "/api/jobs/run",
+                Some(serde_json::json!({
+                    "executor": executor,
+                    "service": service,
+                    "params_hex": blob_hex(&params),
+                    "inputs": ids,
+                })),
+            )?;
+            let id = v["job_id"].as_str().context("no job id")?.to_string();
+            println!("job {id}: {service} on {executor}");
+            if no_wait {
+                println!("running in the background; see `qxp job ls`");
+                return Ok(());
+            }
+            let mut last = String::new();
+            let j = loop {
+                let v = api(dir, "GET", "/api/jobs", None)?;
+                let j = v
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|j| j["job_id"].as_str() == Some(id.as_str()) && j["mine"] == true)
+                    .cloned()
+                    .context("the job disappeared (removed?)")?;
+                let state = j["state"].as_str().unwrap_or("?").to_string();
+                if state != last {
+                    eprintln!("  {state}");
+                    last = state.clone();
+                }
+                match state.as_str() {
+                    "done" if j["output_ready"] == true => break j,
+                    "rejected" | "failed" | "expired" => {
+                        bail!("job {state}: {}", j["detail"].as_str().unwrap_or_default())
+                    }
+                    _ => std::thread::sleep(Duration::from_millis(300)),
+                }
+            };
+            let short = &id[..12];
+            let out = absolute(&output.unwrap_or_else(|| {
+                PathBuf::from(format!("{}-{short}.out", service.replace('/', "-")))
+            }))?;
+            let rc_path = match receipt {
+                Some(r) => absolute(&r)?,
+                None => PathBuf::from(format!("{}.receipt.json", out.display())),
+            };
+            let bundle = api(
+                dir,
+                "POST",
+                "/api/jobs/bundle",
+                Some(serde_json::json!({ "id": id })),
+            )?;
+            std::fs::write(&rc_path, serde_json::to_vec_pretty(&bundle)?)?;
+            if let Some(o) = j["output"].as_str() {
+                api(
+                    dir,
+                    "POST",
+                    "/api/blobs/export",
+                    Some(serde_json::json!({ "id": o, "out": out.to_string_lossy() })),
+                )?;
+            }
+            let outcome = j["outcome"].as_str().unwrap_or("?");
+            if outcome == "ok" {
+                println!(
+                    "saved {} ({} bytes, verified)",
+                    out.display(),
+                    j["output_size"]
+                );
+            } else {
+                println!("the job ended: {outcome} (exit {})", j["exit_code"]);
+            }
+            println!("receipt {}", rc_path.display());
+            if outcome != "ok" {
+                bail!("job {outcome}");
+            }
+            Ok(())
+        }
+        JobCmd::Ls => {
+            let v = api(dir, "GET", "/api/jobs", None)?;
+            let items = v.as_array().cloned().unwrap_or_default();
+            if items.is_empty() {
+                println!("(no jobs)");
+            }
+            for j in &items {
+                print_job(j);
+            }
+            Ok(())
+        }
+        JobCmd::Services => {
+            let v = api(dir, "GET", "/api/services", None)?;
+            let items = v.as_array().cloned().unwrap_or_default();
+            if items.is_empty() {
+                println!("(no services; add one with `qxp run --service NAME=PROGRAM`)");
+            }
+            for s in items {
+                println!(
+                    "{} = {}",
+                    s["name"].as_str().unwrap_or("?"),
+                    s["runs"].as_str().unwrap_or("?")
+                );
+            }
+            Ok(())
+        }
+        JobCmd::Receipt { id, output } => {
+            let bundle = api(
+                dir,
+                "POST",
+                "/api/jobs/bundle",
+                Some(serde_json::json!({ "id": id })),
+            )?;
+            std::fs::write(&output, serde_json::to_vec_pretty(&bundle)?)?;
+            println!("saved {}", output.display());
+            Ok(())
+        }
+        JobCmd::Verify {
+            receipt,
+            params,
+            params_file,
+            inputs,
+            output,
+        } => {
+            let bundle: jobs::Bundle = serde_json::from_slice(
+                &std::fs::read(&receipt)
+                    .with_context(|| format!("reading {}", receipt.display()))?,
+            )
+            .context("not a receipt file")?;
+            let params = match (params, params_file) {
+                (None, None) => None,
+                (p, f) => Some(read_params(p, f)?),
+            };
+            let inputs = inputs
+                .iter()
+                .map(|p| std::fs::read(p).with_context(|| format!("reading {}", p.display())))
+                .collect::<Result<Vec<_>>>()?;
+            let output = output
+                .map(|p| std::fs::read(&p).with_context(|| format!("reading {}", p.display())))
+                .transpose()?;
+            let extra = jobs::Extra {
+                params: params.as_deref(),
+                inputs: inputs.iter().map(Vec::as_slice).collect(),
+                output: output.as_deref(),
+            };
+            let v = bundle.verify(&extra)?;
+            print_verdict(&v);
+            if !v.ok() {
+                bail!("the receipt does not check out");
+            }
+            Ok(())
+        }
+        JobCmd::Rm { id } => {
+            let v = api(
+                dir,
+                "POST",
+                "/api/jobs/rm",
+                Some(serde_json::json!({ "id": id })),
+            )?;
+            println!(
+                "{}",
+                if v["removed"] == true {
+                    "removed"
+                } else {
+                    "no such job"
+                }
+            );
+            Ok(())
+        }
     }
 }
 
@@ -691,13 +1068,17 @@ fn parse_serial(s: &str) -> Result<String, String> {
 }
 
 #[tokio::main]
-async fn run(cfg: Config, gw: SocketAddr) -> Result<()> {
+async fn run(cfg: Config, gw: SocketAddr, services: Vec<(String, Service)>) -> Result<()> {
     let site_dir = cfg
         .site_dir
         .clone()
         .unwrap_or_else(|| cfg.data_dir.join("site"));
     let serial = cfg.serial.clone();
+    let jobs_open = cfg.jobs_open;
     let node = Arc::new(Node::start(cfg).await?);
+    for (name, s) in services {
+        node.add_service(&name, s)?;
+    }
     let g = gateway::start(node.clone(), gw).await?;
     println!("QXP node running");
     println!("  address : {}", node.address());
@@ -709,6 +1090,10 @@ async fn run(cfg: Config, gw: SocketAddr) -> Result<()> {
         println!("  serial  : {s}");
     }
     println!("  site dir: {}", site_dir.display());
+    for (name, runs) in node.services() {
+        let who = if jobs_open { "anyone" } else { "contacts" };
+        println!("  service : {name} = {runs} (jobs from {who})");
+    }
     println!("  open    : http://127.0.0.1:{}/", g.port);
     tokio::signal::ctrl_c().await?;
     println!("stopping");
