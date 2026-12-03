@@ -6,12 +6,15 @@
 #   TARGET   Rust target triple, e.g. x86_64-unknown-linux-musl
 #   --check  build again from a copy at a different path, and fail unless
 #            the two binaries are byte-identical
-# Output: dist/qxp-VERSION-TARGET[.exe]; its SHA-256 is printed last.
+# Output: dist/qxp-VERSION-TARGET[.exe], and dist/buildinfo-qxp-VERSION-TARGET.txt
+# listing the tools used. The binary's SHA-256 is printed last.
 #
 # To reproduce a published binary you need the same git commit, the Rust
 # toolchain named by RUST_TOOLCHAIN in .github/workflows/release.yml, and the
-# same target. The source comes from `git archive HEAD`, so uncommitted
-# changes never reach a release binary.
+# same target. On macOS the Xcode SDK and linker versions must match too: they
+# are written into the binary. The buildinfo file of a release lists them. The
+# source comes from `git archive HEAD`, so uncommitted changes never reach a
+# release binary.
 set -euo pipefail
 target=${1:?usage: scripts/release-build.sh TARGET [--check]}
 check=${2:-}
@@ -62,6 +65,25 @@ mkdir -p dist
 out="dist/qxp-$version-$target$ext"
 cp "$first" "$out"
 hash=$(sha256 "$out")
+
+# Record the tools that shaped the binary, so a rebuild can match them.
+{
+  echo "qxp $version"
+  echo "commit $(git rev-parse HEAD)"
+  echo "target $target"
+  echo "sha256 $hash"
+  echo "host $(uname -sm)"
+  rustc -vV
+  cargo -V
+  if [[ $target == *apple* ]]; then
+    echo "macos sdk $(xcrun --sdk macosx --show-sdk-version 2>/dev/null || echo unknown)"
+    echo "xcode $(xcodebuild -version 2>/dev/null | tr '\n' ' ' || echo unknown)"
+    echo "linker $(ld -v 2>&1 | head -1)"
+  elif [[ $target == *linux* ]]; then
+    echo "cc $(cc --version 2>/dev/null | head -1)"
+    echo "linker $(ld --version 2>/dev/null | head -1)"
+  fi
+} > "dist/buildinfo-qxp-$version-$target.txt"
 
 if [[ $check == --check ]]; then
   echo "== building again at a different path to check the output is identical" >&2

@@ -72,7 +72,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qxp-${{ matrix.target }}
-          path: dist/qxp-*
+          path: |
+            dist/qxp-*
+            dist/buildinfo-*
           if-no-files-found: error
 
   publish:
@@ -90,7 +92,7 @@ jobs:
           merge-multiple: true
       - name: Checksums
         working-directory: dist
-        run: sha256sum qxp-* | tee SHA256SUMS
+        run: sha256sum qxp-* buildinfo-* | tee SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/qxp-*

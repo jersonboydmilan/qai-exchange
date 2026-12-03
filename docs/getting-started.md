@@ -21,13 +21,17 @@ Releases are on the [releases page](https://github.com/jersonboydmilan/qai-excha
 **Check the download before you run it.** Use one of these three checks. Each one is stronger than the one before.
 1. **Checksum.** Download `SHA256SUMS` from the same release. Then compare it with the hash of your file: run `sha256sum FILE` on Linux, `shasum -a 256 FILE` on macOS, or `certutil -hashfile FILE SHA256` on Windows.
 2. **Provenance.** With the [GitHub CLI](https://cli.github.com/), run `gh attestation verify FILE --repo jersonboydmilan/qai-exchange`. This checks a signed statement saying the file was built by this repository's release workflow, and from which commit. It does not say the code is safe.
-3. **Rebuild it yourself.** Release builds are reproducible: the same commit, Rust toolchain and target give the same bytes. Check out the release tag, install the toolchain named in `.github/workflows/release.yml` (`RUST_TOOLCHAIN`), and run:
+3. **Rebuild it yourself.** Release builds are designed to be reproducible: the same commit, tools and target should give the same bytes. "Tools" means the Rust toolchain, and on macOS also the Xcode SDK and linker, which are written into the binary. Each release lists the tools it was built with in `buildinfo-qxp-VERSION-TARGET.txt`. The first draft, 0.1.0, was made before these files existed; its macOS binaries name SDK 15.5 in their headers. Check out the release tag, install the same tools, and run:
 
    ```bash
    RUSTUP_TOOLCHAIN=1.96.1 scripts/release-build.sh x86_64-unknown-linux-musl
    ```
 
    The script prints the SHA-256 of `dist/qxp-…`. It must equal the published one. Build on the same kind of system as the target: Linux for Linux, macOS for macOS, Windows for Windows.
+
+   What has been checked so far:
+   - Two builds on the same machine at different paths always matched, on all five targets.
+   - A rebuild of the 0.1.0 macOS binaries on a Mac with a newer Xcode (SDK 26.1, ld-1230) did **not** match the release, which was built with SDK 15.5. A rebuild with matching tools has not been tried yet.
 
 Then make the file executable and put it on your `PATH`, for example `chmod +x qxp-* && sudo mv qxp-* /usr/local/bin/qxp`. The binaries are not signed with an Apple or Microsoft certificate:
 - On macOS, a downloaded binary is blocked until you run `xattr -d com.apple.quarantine /usr/local/bin/qxp`.
