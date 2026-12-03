@@ -1,6 +1,6 @@
 # QXP overlay threat model
 
-Scope: `crates/qxp` 0.1.x, the overlay prototype from [ADR-0027](adr/0027-offline-capable-overlay.md), with the link security and abuse limits from [ADR-0028](adr/0028-overlay-link-security-and-abuse-limits.md). The project-wide threat model for VCX is [threat-model.md](threat-model.md). [Limitations §8](limitations.md#8-qxp-overlay-prototype) is normative where the two differ.
+Scope: `crates/qxp` 0.1.x, the overlay prototype from [ADR-0027](adr/0027-offline-capable-overlay.md), with the link security and abuse limits from [ADR-0028](adr/0028-overlay-link-security-and-abuse-limits.md) and the routing defences from [ADR-0029](adr/0029-blackhole-resistant-routing.md). The project-wide threat model for VCX is [threat-model.md](threat-model.md). [Limitations §8](limitations.md#8-qxp-overlay-prototype) is normative where the two differ.
 
 **No system is attack-proof, and this one has not been independently reviewed.** This document lists what an attacker can do, what stops them, which test shows it, and what they can still do. The "residual" column is the part to read.
 
@@ -45,7 +45,7 @@ STRIDE category in brackets: **S**poofing, **T**ampering, **R**epudiation, **I**
 | T8 [T] | A4 alters a forwarded packet | AEAD with AAD `dst ‖ src ‖ id ‖ eph`; recipient rejects it | `e2e::tampering_rejected`; `adversarial::decoders_never_panic_on_hostile_input` (20k mutated sealed packets, none accepted) | Relay can drop it instead (T11) |
 | T9 [T] | Replay of an old end-to-end packet | Packet id dedup (last 65,536 ids); inbox dedup by sender and message id | `overlay::ring_delivers_exactly_once` | After 65,536 newer packets a replayed site request is answered again (no state change) |
 | T10 [I] | Theft of the recipient's long-term key exposes recorded traffic | Links have forward secrecy (fresh Noise keys per link), so A1's recordings stay sealed at the link layer | — | End-to-end layer has **no forward secrecy**: a relay that kept ciphertext can read it once the recipient's X25519 key leaks |
-| T11 [D] | A4 advertises short routes and drops traffic (blackhole) | Announces are signed by origin; route repair on link loss | `overlay::route_heals_after_relay_loss` | Hop count is unsigned; no multipath or reputation. **A malicious relay can blackhole traffic** |
+| T11 [D] | A4 attracts traffic and drops it (blackhole) | Hop counts protected by a hash chain (T24). Up to 4 paths per destination. The sender tracks each message and site request until its end-to-end receipt; on silence it marks that next hop as failing for the destination and re-sends over another path (up to 6 sends). Receipts go over two paths; a repeated request makes the answering node switch its return path. Route repair on link loss | `adversarial::blackhole_relay_is_routed_around`; `overlay::route_heals_after_relay_loss` | A relay that is the only way to a node cannot be avoided. Only the sender learns, and only for its own traffic. Partial dropping slows delivery. Retries add traffic. Silent drops by `--contacts-only` recipients look like failures for that destination |
 | T12 [D] | A3/A2 exhausts sockets with idle or half-open connections | At most 64 pending handshakes, 8 per IP, 5 s handshake timeout, 128 links total | `adversarial::idle_and_excess_connections_are_dropped` | An attacker with many IPs can fill the 64 pending slots and block new links while the attack lasts |
 | T13 [D] | A3 floods frames or bytes over a link | Per-link token buckets (2000 frames/s, 16 MiB/s) applied as backpressure; frames ≤ 1 MiB; handshake records 32–256 bytes | `adversarial::garbage_peer_is_cut_off_and_node_keeps_working` | One peer can still use your CPU and bandwidth up to its bucket rate |
 | T14 [D] | A5 floods the directory with fresh identities | Per-link budget of 10 new identities/s (burst 1000); one announce per origin per 250 ms; directory capped at 10,000 | `adversarial::rogue_node_cannot_flood_the_directory` (5000 Sybil announces) | A patient attacker, or one with many links, can still fill the 10,000 slots and crowd out real nodes. **No Sybil resistance** |
@@ -57,12 +57,13 @@ STRIDE category in brackets: **S**poofing, **T**ampering, **R**epudiation, **I**
 | T20 [E] | A4 serves a hostile site page | CSP `sandbox` (no scripts, no same-origin), `default-src 'self'`, `form-action 'none'`; traversal-safe file serving | `overlay::gateway_security_and_browsing`, `site::serves_and_confines` | Relies on the browser enforcing CSP. HTML and CSS can still mislead (phishing-style content) |
 | T21 [I] | A7 or another local user reads `identity.key` | Created 0600 in a 0700 data directory; the node **refuses to start** if the key is readable by group or others; key buffers zeroized | `identity::persist` (refuses 0644) | Key is not encrypted at rest. Anyone with your account or an unencrypted backup has it. Use full-disk encryption |
 | T22 [T] | Vulnerable dependency | `Cargo.lock` committed, `--locked` builds, `cargo audit --deny warnings` in CI | `.github/workflows/ci.yml` | Audit only catches already-published advisories |
+| T24 [T] | A4 lowers the hop count to look like the shortest path | Origin signs `anchor = H^16(seed)`; each hop applies `H` once; receivers check the chain. Lowering the count needs a SHA-256 preimage | `wire::tests::hop_count_cannot_be_lowered` | A relay can skip its own increment (look one hop closer). Colluding relays each gain one hop |
 | T23 [R] | Sender later denies sending a message | Message signature is inside the ciphertext; the recipient can show it to others | — | QXP gives **no deniability**: recipients hold a transferable signature |
 
 ## 4. What would change this assessment
 
 - An independent review or a working attack on any row: update the row, add a test, and record it in the changelog below.
-- Authenticated route metrics or multipath (ROADMAP O10): T11 residual shrinks.
+- Measurements of retry traffic and delivery time on a real network (ROADMAP O7): T11 evidence improves.
 - Onion routing or mixing: T2 and T3 residual shrinks. Nothing like this is planned yet.
 - Ratcheted sessions (e.g. Double Ratchet) between contacts: T10 and T23 residual shrinks.
 - Coverage-guided fuzzing (cargo-fuzz) in CI: T16 evidence improves.
@@ -70,3 +71,4 @@ STRIDE category in brackets: **S**poofing, **T**ampering, **R**epudiation, **I**
 ## Changelog
 
 - 2026-12-03: First version, written with link encryption, abuse limits and contacts-only mode.
+- 2026-12-03: T11 updated and T24 added for hash-chain hop counts and receipt-driven multipath (ADR-0029).

@@ -2,11 +2,20 @@
 //! and the messaging and site applications.
 //!
 //! Routing is a flooded, signed distance-vector scheme. Each node
-//! periodically floods an `Announce` signed with its own key. A node keeps,
-//! per destination, the link on which the freshest (highest `seq`) announce
-//! arrived with the fewest hops, and forwards `Data` packets along it.
+//! periodically floods an `Announce` signed with its own key; the hop count
+//! is protected by a hash chain (see [`Announce`]). A node keeps, per
+//! destination, up to `MAX_PATHS` candidate next hops (one per link that
+//! delivered an announce) and forwards `Data` packets along the best one.
 //! Packets with no route wait in a bounded store-and-forward queue until a
 //! route appears.
+//!
+//! Blackhole resistance: messages and site requests a node originates are
+//! tracked until the end-to-end receipt (`Ack` or `Resp`) comes back. If it
+//! does not come within `Config::ack_timeout`, the next hop used is marked as
+//! failing for that destination and the packet is re-sent over the next-best
+//! path. A request that arrives twice tells the answering node its previous
+//! answer was probably lost, so it marks its own next hop the same way.
+//! Receipts go out over the two best paths.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Write as _;
@@ -27,7 +36,7 @@ use crate::e2e::{self, AppMsg, MAX_TEXT};
 use crate::identity::{write_private, Address, Identity, PublicId};
 use crate::link::{self, Established};
 use crate::site::{self, Page};
-use crate::wire::{Announce, Data, Frame, MAX_HOPS, MAX_NAME};
+use crate::wire::{Announce, Data, Frame, MAX_NAME};
 
 const SEEN_MAX: usize = 65_536;
 /// Cap on remembered identities, so announces from fresh keys cannot exhaust memory.
@@ -50,6 +59,17 @@ const LINK_BYTES_PER_SEC: f64 = 16.0 * 1024.0 * 1024.0;
 const LINK_NEW_IDS_PER_SEC: f64 = 10.0;
 const LINK_NEW_IDS_BURST: f64 = 1000.0;
 const BEACON_MAGIC: &[u8; 4] = b"QXP0";
+/// Candidate next hops kept per destination.
+const MAX_PATHS: usize = 4;
+/// Sends of one tracked message (first try plus retries) before giving up.
+const MAX_SENDS: u8 = 6;
+/// A next hop's delivery failures are forgotten after this long without a new one.
+const PENALTY_FORGET: Duration = Duration::from_secs(600);
+/// Bounds on delivery-tracking state.
+const MAX_INFLIGHT: usize = 4096;
+const MAX_PENALTIES: usize = 4096;
+/// Paths that carry receipts (`Ack`), so one bad relay cannot hide delivery.
+const RECEIPT_PATHS: usize = 2;
 
 /// Node configuration.
 #[derive(Clone, Debug)]
@@ -72,6 +92,8 @@ pub struct Config {
     pub verbose: bool,
     /// Accept text messages only from addresses in the contact list.
     pub contacts_only: bool,
+    /// How long to wait for an end-to-end receipt before trying another path.
+    pub ack_timeout: Duration,
 }
 
 impl Config {
@@ -86,6 +108,7 @@ impl Config {
             announce_interval: Duration::from_secs(60),
             verbose: false,
             contacts_only: false,
+            ack_timeout: Duration::from_secs(15),
         }
     }
 }
@@ -132,6 +155,8 @@ pub struct RouteInfo {
     pub contact: String,
     pub hops: u8,
     pub via: Address,
+    /// Candidate next hops known for this destination.
+    pub paths: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -229,11 +254,27 @@ impl Link {
     }
 }
 
-struct Route {
+/// One way to reach a destination: the latest announce heard on one link.
+struct Path {
     link: u64,
     hops: u8,
     seq: u64,
+    /// Hash-chain value matching `hops` for announce `seq` (forwarded on).
+    proof: [u8; 32],
     refreshed: Instant,
+}
+
+/// A message or request this node sent and is waiting for a receipt for.
+struct Inflight {
+    dst: Address,
+    msg: AppMsg,
+    /// Packet id of the latest send.
+    pkt: [u8; 16],
+    /// Next hop of the latest send, or `None` while it waits in the queue.
+    peer: Option<Address>,
+    sent: Instant,
+    sends: u8,
+    created: Instant,
 }
 
 struct Known {
@@ -245,6 +286,8 @@ struct Known {
     last_seen_ms: u64,
     /// When a new sequence number from this origin was last accepted.
     last_accept: Option<Instant>,
+    /// Latest `seq` for which an alternative path was offered to our best next hop.
+    alt_sent: u64,
 }
 
 struct Queued {
@@ -256,7 +299,7 @@ struct Queued {
 struct State {
     links: HashMap<u64, Link>,
     next_link: u64,
-    routes: HashMap<Address, Route>,
+    routes: HashMap<Address, Vec<Path>>,
     known: HashMap<Address, Known>,
     seen: HashSet<[u8; 16]>,
     seen_order: VecDeque<[u8; 16]>,
@@ -272,6 +315,14 @@ struct State {
     contacts: HashMap<Address, String>,
     blocked: u64,
     pending_ips: HashMap<IpAddr, usize>,
+    /// Receipt tracking, keyed by message or request id.
+    inflight: HashMap<[u8; 16], Inflight>,
+    /// Packet id of each tracked send -> its message or request id.
+    pkt_token: HashMap<[u8; 16], [u8; 16]>,
+    /// Recent delivery failures per (destination, next hop).
+    penalty: HashMap<(Address, Address), (u8, Instant)>,
+    /// Next hop used to answer each (requester, request id), to detect lost answers.
+    replied: HashMap<(Address, [u8; 16]), Address>,
 }
 
 struct Inner {
@@ -377,6 +428,7 @@ impl Node {
 
         node.spawn(accept_loop(inner.clone(), listener));
         node.spawn(tick_loop(inner.clone()));
+        node.spawn(retry_loop(inner.clone()));
         for p in inner.cfg.peers.clone() {
             node.spawn(dial_loop(inner.clone(), p));
         }
@@ -441,14 +493,16 @@ impl Node {
         let mut routes: Vec<RouteInfo> = st
             .routes
             .iter()
-            .filter_map(|(a, r)| {
-                let via = st.links.get(&r.link)?.peer_addr;
+            .filter_map(|(a, ps)| {
+                let hops = Inner::next_hops(&st, a);
+                let &(_, via, h) = hops.first()?;
                 Some(RouteInfo {
                     addr: *a,
                     name: name_of(a),
                     contact: contact_of(a),
-                    hops: r.hops,
+                    hops: h,
                     via,
+                    paths: ps.len(),
                 })
             })
             .collect();
@@ -522,9 +576,10 @@ impl Node {
             self.inner
                 .store_inbox(&self.inner.id.public(), msg_id, time_ms, text);
         } else {
-            self.inner.send_app(
+            self.inner.send_tracked(
                 to,
-                &AppMsg::Text {
+                msg_id,
+                AppMsg::Text {
                     msg_id,
                     time_ms,
                     text: text.to_string(),
@@ -550,9 +605,10 @@ impl Node {
         let req_id = rand16();
         let (tx, rx) = oneshot::channel();
         self.inner.st.lock().unwrap().waiters.insert(req_id, tx);
-        if let Err(e) = self.inner.send_app(
+        if let Err(e) = self.inner.send_tracked(
             to,
-            &AppMsg::Get {
+            req_id,
+            AppMsg::Get {
                 req_id,
                 path: path.to_string(),
             },
@@ -563,7 +619,9 @@ impl Node {
         match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(p)) => Ok(p),
             _ => {
-                self.inner.st.lock().unwrap().waiters.remove(&req_id);
+                let mut st = self.inner.st.lock().unwrap();
+                st.waiters.remove(&req_id);
+                Inner::forget(&mut st, &req_id);
                 bail!("no response from {to} within {}s", timeout.as_secs())
             }
         }
@@ -606,17 +664,9 @@ impl Inner {
 
     fn make_announce(&self, st: &mut State) -> Announce {
         st.my_seq = now_ms().max(st.my_seq + 1);
-        let id = self.id.public();
-        let sig = self
-            .id
-            .sign(&Announce::signed_bytes(&id, st.my_seq, &self.cfg.name));
-        Announce {
-            id,
-            seq: st.my_seq,
-            name: self.cfg.name.clone(),
-            hops: 0,
-            sig,
-        }
+        let mut seed = [0u8; 32];
+        rand::rngs::OsRng.fill_bytes(&mut seed);
+        Announce::originate(&self.id, st.my_seq, &self.cfg.name, seed)
     }
 
     fn send_link(st: &State, link: u64, bytes: Vec<u8>) -> bool {
@@ -647,14 +697,67 @@ impl Inner {
         true
     }
 
-    /// Forward a packet along its route, or queue it.
-    fn forward(&self, st: &mut State, data: Data) {
-        if let Some(r) = st.routes.get(&data.dst) {
-            if Self::send_link(st, r.link, framed(&Frame::Data(data.clone()))) {
+    /// Recent delivery failures toward `dst` through `peer`.
+    fn penalty(st: &State, dst: &Address, peer: &Address) -> u8 {
+        st.penalty
+            .get(&(*dst, *peer))
+            .filter(|(_, at)| at.elapsed() < PENALTY_FORGET)
+            .map_or(0, |p| p.0)
+    }
+
+    /// Record that traffic to `dst` through `peer` was not answered.
+    fn punish(st: &mut State, dst: &Address, peer: &Address) {
+        let key = (*dst, *peer);
+        if !st.penalty.contains_key(&key) && st.penalty.len() >= MAX_PENALTIES {
+            st.penalty
+                .retain(|_, (_, at)| at.elapsed() < PENALTY_FORGET);
+            if st.penalty.len() >= MAX_PENALTIES {
                 return;
             }
         }
+        let fails = Self::penalty(st, dst, peer).saturating_add(1).min(8);
+        st.penalty.insert(key, (fails, Instant::now()));
+    }
+
+    /// Usable next hops toward `dst`, best first: fewest recent delivery
+    /// failures, then latest announce, then fewest hops.
+    fn next_hops(st: &State, dst: &Address) -> Vec<(u64, Address, u8)> {
+        let Some(paths) = st.routes.get(dst) else {
+            return vec![];
+        };
+        let latest = paths.iter().map(|p| p.seq).max().unwrap_or(0);
+        let mut v: Vec<(u8, bool, u8, u64, Address)> = paths
+            .iter()
+            .filter_map(|p| {
+                let peer = st.links.get(&p.link)?.peer_addr;
+                Some((
+                    Self::penalty(st, dst, &peer),
+                    p.seq < latest,
+                    p.hops,
+                    p.link,
+                    peer,
+                ))
+            })
+            .collect();
+        v.sort();
+        v.into_iter().map(|(_, _, h, l, a)| (l, a, h)).collect()
+    }
+
+    /// Send a packet over the best next hop that takes it, or queue it.
+    /// Never sends it back over the link it arrived on (`from_link`) or to
+    /// its own sender, which would only loop it. Returns the next hop used.
+    fn forward(&self, st: &mut State, data: Data, from_link: Option<u64>) -> Option<Address> {
+        let f = framed(&Frame::Data(data.clone()));
+        for (link, peer, _) in Self::next_hops(st, &data.dst) {
+            if Some(link) == from_link || peer == data.src {
+                continue;
+            }
+            if Self::send_link(st, link, f.clone()) {
+                return Some(peer);
+            }
+        }
         self.enqueue(st, data);
+        None
     }
 
     fn enqueue(&self, st: &mut State, data: Data) {
@@ -684,10 +787,20 @@ impl Inner {
                 continue;
             }
             if target {
-                if let Some(r) = st.routes.get(&q.data.dst) {
-                    if Self::send_link(st, r.link, framed(&Frame::Data(q.data.clone()))) {
-                        continue;
+                let f = framed(&Frame::Data(q.data.clone()));
+                let src = q.data.src;
+                let sent = Self::next_hops(st, &q.data.dst)
+                    .into_iter()
+                    .find(|(link, peer, _)| *peer != src && Self::send_link(st, *link, f.clone()));
+                if let Some((_, peer, _)) = sent {
+                    // A tracked packet leaves the queue: start its receipt timer.
+                    if let Some(tok) = st.pkt_token.get(&q.data.id).copied() {
+                        if let Some(i) = st.inflight.get_mut(&tok) {
+                            i.peer = Some(peer);
+                            i.sent = Instant::now();
+                        }
                     }
+                    continue;
                 }
             }
             st.queue_bytes += q.data.ct.len() + 100;
@@ -695,18 +808,162 @@ impl Inner {
         }
     }
 
-    fn send_app(&self, to: &Address, msg: &AppMsg) -> Result<()> {
+    fn seal_for(&self, to: &Address, msg: &AppMsg) -> Result<Data> {
         let pubid = {
             let st = self.st.lock().unwrap();
             st.known.get(to).map(|k| k.id).ok_or_else(|| {
                 anyhow!("unknown address {to}: no announce from it has been seen yet")
             })?
         };
-        let data = e2e::seal(&self.id, &pubid, rand16(), msg)?;
+        e2e::seal(&self.id, &pubid, rand16(), msg)
+    }
+
+    /// Send `msg` and track it until the receipt for `token` comes back,
+    /// re-sending over other paths when it does not (see module docs).
+    fn send_tracked(&self, to: &Address, token: [u8; 16], msg: AppMsg) -> Result<()> {
+        let data = self.seal_for(to, &msg)?;
         let mut st = self.st.lock().unwrap();
         Self::mark_seen(&mut st, data.id);
-        self.forward(&mut st, data);
+        let pkt = data.id;
+        let peer = self.forward(&mut st, data, None);
+        if st.inflight.len() >= MAX_INFLIGHT {
+            let oldest = st
+                .inflight
+                .iter()
+                .min_by_key(|(_, i)| i.created)
+                .map(|(t, _)| *t);
+            if let Some(t) = oldest {
+                Self::forget(&mut st, &t);
+            }
+        }
+        let now = Instant::now();
+        st.pkt_token.insert(pkt, token);
+        st.inflight.insert(
+            token,
+            Inflight {
+                dst: *to,
+                msg,
+                pkt,
+                peer,
+                sent: now,
+                sends: 1,
+                created: now,
+            },
+        );
         Ok(())
+    }
+
+    /// Stop tracking `token`.
+    fn forget(st: &mut State, token: &[u8; 16]) -> Option<Inflight> {
+        let i = st.inflight.remove(token)?;
+        st.pkt_token.remove(&i.pkt);
+        Some(i)
+    }
+
+    /// A receipt for `token` arrived from `from`: the path worked.
+    fn settle(st: &mut State, token: &[u8; 16], from: &Address) {
+        if st.inflight.get(token).is_some_and(|i| i.dst == *from) {
+            if let Some(Inflight { peer: Some(p), .. }) = Self::forget(st, token) {
+                st.penalty.remove(&(*from, p));
+            }
+        }
+    }
+
+    /// Answer a request from `to`. Sent over up to `paths` next hops. If the
+    /// same request was answered before, the requester evidently did not get
+    /// that answer, so the next hop used then is marked as failing first.
+    fn reply(&self, to: &Address, token: [u8; 16], msg: &AppMsg, paths: usize) -> Result<()> {
+        let data = self.seal_for(to, msg)?;
+        let mut st = self.st.lock().unwrap();
+        if let Some(prev) = st.replied.get(&(*to, token)).copied() {
+            Self::punish(&mut st, to, &prev);
+            self.log(&format!(
+                "repeat request from {to}: answer via {prev} was lost"
+            ));
+        }
+        Self::mark_seen(&mut st, data.id);
+        let f = framed(&Frame::Data(data.clone()));
+        let mut first = None;
+        let mut sent = 0;
+        for (link, peer, _) in Self::next_hops(&st, to) {
+            if sent == paths {
+                break;
+            }
+            if Self::send_link(&st, link, f.clone()) {
+                first.get_or_insert(peer);
+                sent += 1;
+            }
+        }
+        if sent == 0 {
+            self.enqueue(&mut st, data);
+        }
+        if let Some(p) = first {
+            if st.replied.len() >= MAX_INFLIGHT {
+                st.replied.clear();
+            }
+            st.replied.insert((*to, token), p);
+        }
+        Ok(())
+    }
+
+    /// Re-send tracked messages whose receipt is overdue, avoiding the next
+    /// hop that failed.
+    fn retry_due(&self) {
+        let timeout = self.cfg.ack_timeout;
+        let mut st = self.st.lock().unwrap();
+        let stale: Vec<[u8; 16]> = st
+            .inflight
+            .iter()
+            .filter(|(_, i)| i.peer.is_none() && i.created.elapsed() > QUEUE_MAX_AGE)
+            .map(|(t, _)| *t)
+            .collect();
+        for t in stale {
+            Self::forget(&mut st, &t);
+        }
+        let due: Vec<[u8; 16]> = st
+            .inflight
+            .iter()
+            .filter(|(_, i)| i.peer.is_some() && i.sent.elapsed() >= timeout)
+            .map(|(t, _)| *t)
+            .collect();
+        for t in due {
+            let Some(i) = st.inflight.get(&t) else {
+                continue;
+            };
+            let (dst, sends, msg, old_pkt) = (i.dst, i.sends, i.msg.clone(), i.pkt);
+            if let Some(peer) = i.peer {
+                Self::punish(&mut st, &dst, &peer);
+                self.log(&format!("no receipt from {dst} via {peer}"));
+            }
+            let pubid = st.known.get(&dst).map(|k| k.id);
+            let resealed = pubid.and_then(|id| e2e::seal(&self.id, &id, rand16(), &msg).ok());
+            let (Some(data), true) = (resealed, sends < MAX_SENDS) else {
+                self.log(&format!(
+                    "giving up on a packet to {dst} after {sends} sends"
+                ));
+                Self::forget(&mut st, &t);
+                continue;
+            };
+            st.pkt_token.remove(&old_pkt);
+            Self::mark_seen(&mut st, data.id);
+            let pkt = data.id;
+            let peer = self.forward(&mut st, data, None);
+            st.pkt_token.insert(pkt, t);
+            if let Some(i) = st.inflight.get_mut(&t) {
+                i.pkt = pkt;
+                i.peer = peer;
+                i.sent = Instant::now();
+                i.sends += 1;
+            }
+        }
+    }
+
+    /// Remove every path that uses `link`.
+    fn drop_link_routes(st: &mut State, link: u64) {
+        for ps in st.routes.values_mut() {
+            ps.retain(|p| p.link != link);
+        }
+        st.routes.retain(|_, ps| !ps.is_empty());
     }
 
     fn learn(&self, st: &mut State, id: PublicId, name: Option<&str>) {
@@ -721,6 +978,7 @@ impl Inner {
             announce: None,
             last_seen_ms: 0,
             last_accept: None,
+            alt_sent: 0,
         });
         if let Some(n) = name {
             k.name = n.to_string();
@@ -730,7 +988,8 @@ impl Inner {
     }
 
     fn handle_announce(&self, link: u64, a: Announce) {
-        if a.hops >= MAX_HOPS || !a.verify() {
+        // Checks the signature and the hop-count hash chain.
+        if !a.verify() {
             return;
         }
         let addr = a.id.address();
@@ -763,9 +1022,14 @@ impl Inner {
                 return;
             }
         }
-        let better = match st.routes.get(&addr) {
+        // Better than every path we have: flood it on.
+        let better = match st
+            .routes
+            .get(&addr)
+            .and_then(|ps| ps.iter().map(|p| (p.seq, std::cmp::Reverse(p.hops))).max())
+        {
             None => true,
-            Some(r) => a.seq > r.seq || (a.seq == r.seq && a.hops < r.hops),
+            Some((seq, std::cmp::Reverse(hops))) => a.seq > seq || (a.seq == seq && a.hops < hops),
         };
         // Record the freshest signed announce for this identity.
         let fresher = st.known.get(&addr).map_or(true, |k| a.seq > k.last_seq);
@@ -782,33 +1046,65 @@ impl Inner {
                 k.announce = Some(a.clone());
             }
         }
-        if !better {
-            return;
+        if !st.known.contains_key(&addr) {
+            return; // directory full
         }
-        let new_route = !st.routes.contains_key(&addr);
-        st.routes.insert(
-            addr,
-            Route {
-                link,
-                hops: a.hops,
-                seq: a.seq,
-                refreshed: Instant::now(),
-            },
-        );
+        // Remember this link as one path to `addr`.
+        let path = Path {
+            link,
+            hops: a.hops,
+            seq: a.seq,
+            proof: a.proof,
+            refreshed: Instant::now(),
+        };
+        let paths = st.routes.entry(addr).or_default();
+        let new_route = paths.is_empty();
+        let rank = |p: &Path| (p.seq, std::cmp::Reverse(p.hops));
+        if let Some(p) = paths.iter_mut().find(|p| p.link == link) {
+            if rank(&path) >= rank(p) {
+                *p = path;
+            }
+        } else if paths.len() < MAX_PATHS {
+            paths.push(path);
+        } else if let Some(worst) = paths.iter_mut().min_by_key(|p| rank(p)) {
+            if rank(&path) > rank(worst) {
+                *worst = path;
+            }
+        }
         if new_route {
             self.log(&format!("route to {addr} ({}) at {} hops", a.name, a.hops));
+            self.flush_queue(&mut st, Some(addr));
         }
-        if a.hops + 1 < MAX_HOPS {
-            let fwd = Announce {
-                hops: a.hops + 1,
-                ..a
-            };
+        if !better {
+            // Split horizon means our best next hop never hears this round's
+            // announce from us. Offer it this alternative once, so it learns
+            // a path through us that does not lead back through itself.
+            let best = st
+                .routes
+                .get(&addr)
+                .and_then(|ps| ps.iter().max_by_key(|p| rank(p)))
+                .map(|p| (p.link, p.seq));
+            if let Some((best_link, best_seq)) = best {
+                let offer = best_link != link
+                    && best_seq == a.seq
+                    && st.known.get(&addr).is_some_and(|k| k.alt_sent < a.seq);
+                if offer {
+                    if let Some(k) = st.known.get_mut(&addr) {
+                        k.alt_sent = a.seq;
+                    }
+                    if let Some(fwd) = a.forwarded() {
+                        Self::send_link(&st, best_link, framed(&Frame::Announce(fwd)));
+                    }
+                }
+            }
+            return;
+        }
+        if let Some(fwd) = a.forwarded() {
             Self::broadcast(&st, Some(link), &framed(&Frame::Announce(fwd)));
         }
-        self.flush_queue(&mut st, Some(addr));
     }
 
-    fn handle_data(self: &Arc<Self>, data: Data) {
+    fn handle_data(self: &Arc<Self>, link: u64, data: Data) {
         {
             let mut st = self.st.lock().unwrap();
             if !Self::mark_seen(&mut st, data.id) {
@@ -822,7 +1118,7 @@ impl Inner {
                     ttl: data.ttl - 1,
                     ..data
                 };
-                self.forward(&mut st, d);
+                let _ = self.forward(&mut st, d, Some(link));
                 return;
             }
         }
@@ -857,11 +1153,12 @@ impl Inner {
                     }
                 }
                 self.store_inbox(&sender, msg_id, time_ms, &text);
-                let _ = self.send_app(&from, &AppMsg::Ack { msg_id });
+                let _ = self.reply(&from, msg_id, &AppMsg::Ack { msg_id }, RECEIPT_PATHS);
             }
             AppMsg::Ack { msg_id } => {
                 let id = hex(&msg_id);
                 let mut st = self.st.lock().unwrap();
+                Self::settle(&mut st, &msg_id, &from);
                 for o in st
                     .outbox
                     .iter_mut()
@@ -881,7 +1178,7 @@ impl Inner {
                         ctype: p.ctype,
                         body: p.body,
                     };
-                    if let Err(e) = me.send_app(&from, &resp) {
+                    if let Err(e) = me.reply(&from, req_id, &resp, 1) {
                         me.log(&format!("could not answer {from}: {e}"));
                     }
                 });
@@ -892,7 +1189,9 @@ impl Inner {
                 ctype,
                 body,
             } => {
-                if let Some(w) = self.st.lock().unwrap().waiters.remove(&req_id) {
+                let mut st = self.st.lock().unwrap();
+                Self::settle(&mut st, &req_id, &from);
+                if let Some(w) = st.waiters.remove(&req_id) {
                     let _ = w.send(Page {
                         status,
                         ctype,
@@ -1004,7 +1303,7 @@ impl Inner {
                     let _ = c.send(());
                 }
             }
-            st.routes.retain(|_, r| r.link != old_id);
+            Self::drop_link_routes(&mut st, old_id);
         }
         let id = st.next_link;
         st.next_link += 1;
@@ -1028,12 +1327,18 @@ impl Inner {
         let table: Vec<Announce> = st
             .routes
             .iter()
-            .filter_map(|(a, r)| {
+            .filter_map(|(a, ps)| {
+                let best = ps
+                    .iter()
+                    .max_by_key(|p| (p.seq, std::cmp::Reverse(p.hops)))?;
                 let ann = st.known.get(a)?.announce.clone()?;
-                (ann.seq == r.seq && r.hops + 1 < MAX_HOPS).then(|| Announce {
-                    hops: r.hops + 1,
+                (ann.seq == best.seq).then_some(())?;
+                Announce {
+                    hops: best.hops,
+                    proof: best.proof,
                     ..ann
-                })
+                }
+                .forwarded()
             })
             .collect();
         for a in table {
@@ -1046,7 +1351,7 @@ impl Inner {
     fn unregister(&self, id: u64) {
         let mut st = self.st.lock().unwrap();
         if let Some(l) = st.links.remove(&id) {
-            st.routes.retain(|_, r| r.link != id);
+            Self::drop_link_routes(&mut st, id);
             self.log(&format!("link down with {}", l.peer_addr));
         }
     }
@@ -1092,7 +1397,7 @@ async fn serve_link(
                     }
                     match frame {
                         Frame::Announce(a) => inner.handle_announce(link_id, a),
-                        Frame::Data(d) => inner.handle_data(d),
+                        Frame::Data(d) => inner.handle_data(link_id, d),
                         _ => break Err(anyhow!("unexpected handshake frame")),
                     }
                 }
@@ -1217,9 +1522,21 @@ async fn tick_loop(inner: Arc<Inner>) {
         let mine = inner.make_announce(&mut st);
         Inner::broadcast(&st, None, &framed(&Frame::Announce(mine)));
         let ttl = iv * 3;
-        st.routes.retain(|_, r| r.refreshed.elapsed() < ttl);
+        for ps in st.routes.values_mut() {
+            ps.retain(|p| p.refreshed.elapsed() < ttl);
+        }
+        st.routes.retain(|_, ps| !ps.is_empty());
         inner.flush_queue(&mut st, None);
         inner.save_known(&mut st);
+    }
+}
+
+async fn retry_loop(inner: Arc<Inner>) {
+    let iv = (inner.cfg.ack_timeout / 4).max(Duration::from_millis(50));
+    let mut t = tokio::time::interval(iv);
+    loop {
+        t.tick().await;
+        inner.retry_due();
     }
 }
 
@@ -1317,6 +1634,7 @@ fn load_known(dir: &std::path::Path, st: &mut State) {
                 announce: None,
                 last_seen_ms: k.last_seen_ms,
                 last_accept: None,
+                alt_sent: 0,
             },
         );
     }

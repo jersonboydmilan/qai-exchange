@@ -405,7 +405,7 @@ function nameIt(addr){const n=prompt("Your name for "+addr+" (empty removes):");
 async function refresh(){
  const s=await api("status");const st=s.status;ME=st.address;
  document.getElementById("me").textContent=st.address;document.getElementById("name").textContent=st.name?"· "+st.name:"";
- fill("routes",st.routes,r=>{const li=el("li");li.append(el("div",null,who(r.contact,r.name)+" · "+r.hops+" hop"+(r.hops==1?"":"s")+" away"),el("div","m",r.addr));
+ fill("routes",st.routes,r=>{const li=el("li");li.append(el("div",null,who(r.contact,r.name)+" · "+r.hops+" hop"+(r.hops==1?"":"s")+" away"+(r.paths>1?" · "+r.paths+" paths":"")),el("div","m",r.addr));
   const a=el("a",null,"message");a.href="#";a.onclick=e=>{e.preventDefault();document.getElementById("to").value=r.addr};
   const b=el("a",null,"browse");b.href="/qxp/"+r.addr+"/";b.target="_blank";const c=el("a",null,r.contact?"rename":"add contact");c.href="#";c.onclick=e=>{e.preventDefault();nameIt(r.addr)};li.append(a," · ",b," · ",c);return li});
  fill("links",st.links,l=>{const li=el("li");li.append(el("div",null,who(l.contact,l.name)+" via "+l.remote),el("div","m",l.peer));return li});

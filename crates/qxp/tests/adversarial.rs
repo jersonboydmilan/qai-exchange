@@ -1,6 +1,6 @@
 //! Adversarial tests: an eavesdropper, a tampering middlebox, garbage and
 //! idle connections, a rogue node flooding identities, unsolicited senders,
-//! and malformed input to every decoder. All on loopback.
+//! a blackhole relay, and malformed input to every decoder. All on loopback.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -254,14 +254,7 @@ async fn rogue_node_cannot_flood_the_directory() {
     // 5000 validly signed announces, each from a fresh identity.
     for _ in 0..5000 {
         let id = Identity::generate();
-        let sig = id.sign(&Announce::signed_bytes(&id.public(), 1, "sybil"));
-        let a = Announce {
-            id: id.public(),
-            seq: 1,
-            name: "sybil".into(),
-            hops: 0,
-            sig,
-        };
+        let a = Announce::originate(&id, 1, "sybil", [0; 32]);
         if est.write.send(&Frame::Announce(a).encode()).await.is_err() {
             break;
         }
@@ -303,15 +296,12 @@ async fn contacts_only_drops_strangers() {
 fn decoders_never_panic_on_hostile_input() {
     let mut rng = rand::thread_rng();
     let id = Identity::generate();
-    let sig = id.sign(&Announce::signed_bytes(&id.public(), 7, "n"));
     let valid = [
-        Frame::Announce(Announce {
-            id: id.public(),
-            seq: 7,
-            name: "n".into(),
-            hops: 1,
-            sig,
-        })
+        Frame::Announce(
+            Announce::originate(&id, 7, "n", [3; 32])
+                .forwarded()
+                .unwrap(),
+        )
         .encode(),
         Frame::Hello {
             id: id.public(),
@@ -356,4 +346,87 @@ fn decoders_never_panic_on_hostile_input() {
         }
         assert!(e2e::open(&to, &m).is_err());
     }
+}
+
+/// A rogue relay linked to two nodes. It passes announces between them with
+/// the one cheat the hop-count hash chain cannot detect (it does not add its
+/// own hop, so it looks like the shortest path) and silently drops every
+/// data packet: a blackhole.
+async fn blackhole(a: u16, b: u16) -> Address {
+    let me = Identity::generate();
+    let addr = me.address();
+    let t = Duration::from_secs(5);
+    let sa = TcpStream::connect(("127.0.0.1", a)).await.unwrap();
+    let sb = TcpStream::connect(("127.0.0.1", b)).await.unwrap();
+    let ea = link::handshake(sa, &me, 1, true, t).await.unwrap();
+    let eb = link::handshake(sb, &me, 1, true, t).await.unwrap();
+    let (mut ra, mut wa) = (ea.read, ea.write);
+    let (mut rb, mut wb) = (eb.read, eb.write);
+    tokio::spawn(async move {
+        while let Ok((f, _)) = ra.recv().await {
+            if let Frame::Announce(an) = f {
+                let _ = wb.send(&Frame::Announce(an).encode()).await;
+            }
+        }
+    });
+    tokio::spawn(async move {
+        while let Ok((f, _)) = rb.recv().await {
+            if let Frame::Announce(an) = f {
+                let _ = wa.send(&Frame::Announce(an).encode()).await;
+            }
+        }
+    });
+    addr
+}
+
+fn route(n: &Node, to: Address) -> Option<qxp::node::RouteInfo> {
+    n.status().routes.into_iter().find(|r| r.addr == to)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn blackhole_relay_is_routed_around() {
+    // alice - mallory - carol            (mallory: looks 0 hops from both)
+    // alice - bob - dave - carol         (honest: 2 hops)
+    let dir = TempDir::new().unwrap();
+    let fast = |c: &mut Config| c.ack_timeout = Duration::from_millis(800);
+    let carol = start_cfg(&dir, "carol", vec![], fast).await;
+    std::fs::create_dir_all(dir.path().join("carol/site")).unwrap();
+    std::fs::write(dir.path().join("carol/site/index.html"), b"carol's page").unwrap();
+    let dave = start(&dir, "dave", vec![carol.listen_port()]).await;
+    let bob = start(&dir, "bob", vec![dave.listen_port()]).await;
+    let alice = start_cfg(&dir, "alice", vec![bob.listen_port()], fast).await;
+    let mallory = blackhole(alice.listen_port(), carol.listen_port()).await;
+    let (a, c) = (alice.address(), carol.address());
+
+    wait_until("two paths each way", || {
+        route(&alice, c).is_some_and(|r| r.paths >= 2 && r.via == mallory)
+            && route(&carol, a).is_some_and(|r| r.paths >= 2 && r.via == mallory)
+    })
+    .await;
+    // The attack works on plain shortest-path routing: mallory is preferred.
+    assert_eq!(route(&alice, c).unwrap().hops, 0);
+
+    // A message still gets through, and its receipt comes back.
+    let id = alice.send_text(&c, "past the blackhole").unwrap();
+    wait_until("message delivered and receipt back", || {
+        carol.inbox().iter().any(|m| m.text == "past the blackhole")
+            && alice.outbox().iter().any(|o| o.msg_id == id && o.delivered)
+    })
+    .await;
+    assert_eq!(
+        carol.inbox().len(),
+        1,
+        "retries must not duplicate the message"
+    );
+    // Alice has learned to avoid mallory for carol.
+    assert_eq!(route(&alice, c).unwrap().via, bob.address());
+
+    // A site request also gets through, although carol's answer first goes
+    // back through mallory: carol sees the repeat request and switches.
+    let page = alice
+        .fetch(&c, "index.html", Duration::from_secs(20))
+        .await
+        .unwrap();
+    assert_eq!(page.body, b"carol's page");
+    assert_ne!(route(&carol, a).unwrap().via, mallory);
 }

@@ -9,7 +9,9 @@
 
 use anyhow::{bail, ensure, Result};
 
-use crate::identity::{Address, PublicId, ADDR_LEN};
+use sha2::{Digest, Sha256};
+
+use crate::identity::{Address, Identity, PublicId, ADDR_LEN};
 
 pub const MAX_FRAME: usize = 1024 * 1024;
 pub const MAX_NAME: usize = 32;
@@ -20,7 +22,8 @@ pub const T_AUTH: u8 = 0x02;
 pub const T_ANNOUNCE: u8 = 0x03;
 pub const T_DATA: u8 = 0x04;
 
-pub const ANNOUNCE_CTX: &[u8] = b"qxp-announce-v0";
+pub const ANNOUNCE_CTX: &[u8] = b"qxp-announce-v1";
+pub const HOP_CTX: &[u8] = b"qxp-hop-v1";
 pub const LINK_CTX: &[u8] = b"qxp-link-v1";
 
 /// Byte writer.
@@ -135,33 +138,90 @@ pub enum Frame {
     Data(Data),
 }
 
+/// One step of the hop-count hash chain.
+pub fn hop_hash(x: &[u8; 32]) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(HOP_CTX);
+    h.update(x);
+    h.finalize().into()
+}
+
+fn hop_chain(mut x: [u8; 32], n: u8) -> [u8; 32] {
+    for _ in 0..n {
+        x = hop_hash(&x);
+    }
+    x
+}
+
 /// A signed, flooded statement "node `id` is reachable; this is sequence `seq`".
-/// `hops` is not signed: relays increment it.
+///
+/// `hops` is not signed, because relays increment it. It is protected by a
+/// hash chain instead (as in SEAD, Hu, Johnson and Perrig 2002): the origin
+/// picks a random `seed`, signs `anchor = H^MAX_HOPS(seed)`, and sends
+/// `proof = seed` at hop 0. Each relay replaces `proof` by `H(proof)` and adds
+/// one to `hops`. A receiver checks `H^(MAX_HOPS - hops)(proof) == anchor`.
+/// Claiming fewer hops than received would need a hash preimage, so a relay
+/// can at most skip its own increment and appear one hop closer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Announce {
     pub id: PublicId,
     pub seq: u64,
     pub name: String,
+    pub anchor: [u8; 32],
     pub hops: u8,
+    pub proof: [u8; 32],
     pub sig: [u8; 64],
 }
 
 impl Announce {
-    pub fn signed_bytes(id: &PublicId, seq: u64, name: &str) -> Vec<u8> {
+    pub fn signed_bytes(id: &PublicId, seq: u64, name: &str, anchor: &[u8; 32]) -> Vec<u8> {
         let mut w = W::default();
         w.raw(ANNOUNCE_CTX)
             .raw(&id.ed)
             .raw(&id.x)
             .u64(seq)
-            .b8(name.as_bytes());
+            .b8(name.as_bytes())
+            .raw(anchor);
         w.0
     }
+
+    /// A fresh announce from its origin, at hop 0.
+    pub fn originate(me: &Identity, seq: u64, name: &str, seed: [u8; 32]) -> Announce {
+        let id = me.public();
+        let anchor = hop_chain(seed, MAX_HOPS);
+        Announce {
+            id,
+            seq,
+            name: name.to_string(),
+            anchor,
+            hops: 0,
+            proof: seed,
+            sig: me.sign(&Self::signed_bytes(&id, seq, name, &anchor)),
+        }
+    }
+
+    /// Whether the hop count is backed by the hash chain.
+    pub fn hops_valid(&self) -> bool {
+        self.hops < MAX_HOPS && hop_chain(self.proof, MAX_HOPS - self.hops) == self.anchor
+    }
+
+    /// Signature and hop proof both check out.
     pub fn verify(&self) -> bool {
         self.name.len() <= MAX_NAME
+            && self.hops_valid()
             && self.id.verify(
-                &Self::signed_bytes(&self.id, self.seq, &self.name),
+                &Self::signed_bytes(&self.id, self.seq, &self.name, &self.anchor),
                 &self.sig,
             )
+    }
+
+    /// This announce as the next relay passes it on, if hops remain.
+    pub fn forwarded(&self) -> Option<Announce> {
+        (self.hops + 1 < MAX_HOPS).then(|| Announce {
+            hops: self.hops + 1,
+            proof: hop_hash(&self.proof),
+            ..self.clone()
+        })
     }
 }
 
@@ -201,7 +261,9 @@ impl Frame {
                     .raw(&a.id.x)
                     .u64(a.seq)
                     .b8(a.name.as_bytes())
+                    .raw(&a.anchor)
                     .u8(a.hops)
+                    .raw(&a.proof)
                     .raw(&a.sig);
             }
             Frame::Data(d) => {
@@ -242,7 +304,9 @@ impl Frame {
                     id,
                     seq,
                     name,
+                    anchor: r.arr()?,
                     hops: r.u8()?,
+                    proof: r.arr()?,
                     sig: r.arr()?,
                 })
             }
@@ -287,14 +351,8 @@ mod tests {
             listen_port: 4242,
         });
         roundtrip(Frame::Auth { sig: [9; 64] });
-        let sig = id.sign(&Announce::signed_bytes(&id.public(), 5, "alice"));
-        roundtrip(Frame::Announce(Announce {
-            id: id.public(),
-            seq: 5,
-            name: "alice".into(),
-            hops: 2,
-            sig,
-        }));
+        let a = Announce::originate(&id, 5, "alice", [8; 32]);
+        roundtrip(Frame::Announce(a.forwarded().unwrap().forwarded().unwrap()));
         roundtrip(Frame::Data(Data {
             dst: Address([1; 16]),
             src: Address([2; 16]),
@@ -308,22 +366,52 @@ mod tests {
     #[test]
     fn announce_signature() {
         let id = Identity::generate();
-        let sig = id.sign(&Announce::signed_bytes(&id.public(), 5, "alice"));
-        let mut a = Announce {
-            id: id.public(),
-            seq: 5,
-            name: "alice".into(),
-            hops: 0,
-            sig,
-        };
-        assert!(a.verify());
-        a.hops = 7; // hops are not signed
+        let mut a = Announce::originate(&id, 5, "alice", [1; 32]);
         assert!(a.verify());
         a.seq = 6;
         assert!(!a.verify());
         a.seq = 5;
         a.name = "mallory".into();
         assert!(!a.verify());
+        a.name = "alice".into();
+        a.anchor[0] ^= 1;
+        assert!(!a.verify());
+    }
+
+    #[test]
+    fn hop_count_cannot_be_lowered() {
+        let id = Identity::generate();
+        let mut a = Announce::originate(&id, 5, "alice", [2; 32]);
+        // Honest relays: every hop verifies.
+        for h in 0..MAX_HOPS - 1 {
+            assert_eq!(a.hops, h);
+            assert!(a.verify(), "hop {h}");
+            a = a.forwarded().unwrap();
+        }
+        assert!(a.verify());
+        assert!(a.forwarded().is_none(), "hop limit");
+        // A relay at hop 3 tries to claim hop 1 or 0, or to raise hops
+        // without hashing: all rejected.
+        let mut b = Announce::originate(&id, 5, "alice", [2; 32]);
+        for _ in 0..3 {
+            b = b.forwarded().unwrap();
+        }
+        for fake in [0u8, 1, 2, 4, 9] {
+            let c = Announce {
+                hops: fake,
+                ..b.clone()
+            };
+            assert!(!c.verify(), "claimed {fake} hops");
+        }
+        // Skipping its own increment (re-sending what it got) is the one
+        // undetectable cheat: it looks one hop closer than it is.
+        assert!(b.verify());
+        // Hop counts at or above the limit are refused outright.
+        let d = Announce {
+            hops: MAX_HOPS,
+            ..b
+        };
+        assert!(!d.verify());
     }
 
     #[test]

@@ -59,7 +59,7 @@ From Phase 3 on, CI MUST run:
 | O7. Two-machine test on a LAN with no upstream, recorded | ⬜ |
 | O8. CI (fmt, clippy, tests, `cargo audit`) and reproducible release binaries | 🟨 CI on Linux, macOS, Windows; release binaries ⬜ |
 | O9. Persistent queue; delivery retry and expiry on the sender side | ⬜ |
-| O10. Link encryption, abuse limits, contacts-only; authenticated route metrics (blackhole resistance) | 🟨 link encryption, rate and resource limits, contacts-only done ([threat model](docs/overlay-threat-model.md)); route metrics ⬜ |
+| O10. Link encryption, abuse limits, contacts-only; authenticated route metrics (blackhole resistance) | ✅ implemented and tested on loopback ([ADR-0028](docs/adr/0028-overlay-link-security-and-abuse-limits.md), [ADR-0029](docs/adr/0029-blackhole-resistant-routing.md), [threat model](docs/overlay-threat-model.md)); not measured on a real network |
 | O11. Non-IP links: serial, LoRa (e.g. via Reticulum-compatible interfaces), Bluetooth | ⬜ |
 | O12. Large files (chunking), content-addressed mirroring, names (petnames or signed name records) | 🟨 local petnames done; rest ⬜ |
 | O13. VCX jobs over the overlay (connects Track O to Phases 3–4) | ⬜ |

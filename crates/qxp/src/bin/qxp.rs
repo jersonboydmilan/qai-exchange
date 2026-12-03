@@ -130,6 +130,7 @@ fn main() -> Result<()> {
                 announce_interval: Duration::from_secs(announce_secs.max(1)),
                 verbose,
                 contacts_only,
+                ..Config::new(PathBuf::new())
             };
             run(cfg, gateway)
         }
@@ -327,10 +328,11 @@ fn print_status(v: &serde_json::Value) {
     println!("reachable:");
     for r in s["routes"].as_array().into_iter().flatten() {
         println!(
-            "  {} {:<28} {} hops",
+            "  {} {:<28} {} hops, {} path(s)",
             r["addr"].as_str().unwrap_or("?"),
             who(r, "name"),
-            r["hops"]
+            r["hops"],
+            r["paths"]
         );
     }
     println!(
