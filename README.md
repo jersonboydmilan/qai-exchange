@@ -1,5 +1,9 @@
 # QAI
 
+[![checks](https://github.com/jersonboydmilan/qai-exchange/actions/workflows/checks.yml/badge.svg)](https://github.com/jersonboydmilan/qai-exchange/actions/workflows/checks.yml)
+![status: Phase 0 research](https://img.shields.io/badge/status-Phase%200%20research-orange)
+[![independent review: wanted](https://img.shields.io/badge/independent%20review-wanted-blue)](docs/independent-review-request.md)
+
 **A network that works with or without the internet, and an open computational exchange on top of it.**
 
 > **Status:**
@@ -91,6 +95,10 @@ The [Phase 0 acceptance report](docs/phase-0-acceptance-report.md) concludes tha
 
 We are looking for reviewers in distributed systems and formal methods, applied security, and attestation or supply-chain standards. Read the [review request](docs/independent-review-request.md).
 
+## Contributing
+
+Review findings, reproduction reports and missing prior art are the most useful contributions at this stage. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report them, and [SECURITY.md](SECURITY.md) for anything that would be a vulnerability in a future implementation. Taking part means following the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Repository map
 
 | Path | Contents |
@@ -125,18 +133,18 @@ spec/tools/validate.sh
 ```
 
 ```bash
-TLA2TOOLS=/path/to/tla2tools.jar research/formal-models/check.sh
+research/formal-models/check.sh
 ```
 
 ```bash
-TLA2TOOLS=/path/to/tla2tools.jar TLC_HEAP=10g research/formal-models/check_vcx.sh all
+TLC_HEAP=10g research/formal-models/check_vcx.sh all
 ```
 
 ```bash
 research/experiments/0002-x8-composition/run.sh
 ```
 
-You need TLC (`tla2tools.jar`) and Java for the models. X8 also needs python3 with `cryptography` and `protobuf`, plus `protoc`. Tool versions and run times are in the [acceptance report](docs/phase-0-acceptance-report.md).
+You need TLC (`tla2tools.jar`) and Java for the models. The scripts look for the jar at `~/.local/lib/tlaplus/tla2tools.jar` (set `TLA2TOOLS` if yours is elsewhere) and fall back to Homebrew's OpenJDK if `java` cannot run. `validate.sh` finds `cddl` and `diag2cbor.rb` in Ruby's gem directory even when it is not on `PATH`. X8 also needs a python3 with `cryptography` and `protobuf`; `run.sh` picks the first one it finds, or set `PYTHON`. It keeps the pinned, hash-checked sources in `~/.cache/qai-x8-vendor` and downloads (with `protoc`) only when they are missing. If your network blocks the downloads, run `fetch.sh <folder>` on another machine and pass that folder to `run.sh`. Each script exits non-zero if any result differs from the expected one, and the `checks` workflow runs all but the long `vcx.tla` runs on every pull request. Tool versions and run times are in the [acceptance report](docs/phase-0-acceptance-report.md).
 
 ## Licence
 

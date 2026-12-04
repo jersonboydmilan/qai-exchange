@@ -1,0 +1,67 @@
+name: Review finding
+description: Something in the design, models, schemas, evidence wording or decision records is wrong, overstated, missing or already done elsewhere.
+title: "[finding] "
+labels: ["review finding"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reviewing. The severities and areas follow the [independent review request](https://github.com/jersonboydmilan/qai-exchange/blob/main/docs/independent-review-request.md).
+        **Do not file anything here that would be a vulnerability in a future implementation.** Report it [privately](https://github.com/jersonboydmilan/qai-exchange/security/advisories/new) instead.
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - blocking (Phase 1 must not start)
+        - major (fix in Phase 1)
+        - minor
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - S1 Architecture and requirements
+        - S2 Threat model and trust assumptions
+        - S3 Formal models
+        - S4 Schemas and encoding
+        - S5 Novelty and prior art
+        - S6 Security architecture and evidence wording
+        - S7 Decision records (ADRs)
+        - S8 Acceptance report
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Location
+      description: File and section or line.
+      placeholder: docs/architecture.md §7.4
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: Finding
+      description: What is wrong, overstated, missing or already done elsewhere.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence or reasoning
+      description: A counterexample, a TLC trace, a citation, or a command and its output.
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: Suggested fix
+  - type: input
+    id: commit
+    attributes:
+      label: Commit reviewed
+      description: Output of `git rev-parse --short HEAD`.

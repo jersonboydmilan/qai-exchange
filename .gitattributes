@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.cbor binary
+*.jar binary
+
+# Language statistics: count the TLA+ models, mark generated output.
+*.tla linguist-language=TLA
+research/experiments/0002-x8-composition/out/** linguist-generated=true

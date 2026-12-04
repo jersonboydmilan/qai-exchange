@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: >-
+  If you refer to this work, please cite it as below. It is Phase 0 research:
+  nothing is implemented and it has not yet been independently reviewed.
+title: "QAI: a Verifiable Computational Exchange for classical, AI and quantum services (Phase 0 research)"
+type: software
+authors:
+  - name: QAI maintainers
+repository-code: "https://github.com/jersonboydmilan/qai-exchange"
+abstract: >-
+  Research on whether independently operated systems can delegate computation
+  under machine-readable, cryptographically bound agreements and produce
+  evidence that a third party can check offline. Includes an architecture,
+  threat model, TLA+ models checked with TLC, draft CDDL schemas, and an
+  experiment showing that the design can be expressed as a profile of
+  in-toto/SLSA, IETF RATS (EAT, AR4SI, EAR) and SCITT.
+keywords:
+  - verifiable computing
+  - delegated computation
+  - remote attestation
+  - supply-chain security
+  - in-toto
+  - SLSA
+  - SCITT
+  - IETF RATS
+  - TLA+
+  - formal methods

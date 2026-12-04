@@ -12,7 +12,11 @@ cd "$dest"
 INTOTO=50bf01716982189898823e90586075f37cd9bb7d   # in-toto/attestation main, 2026-10-21
 SLSA=b2d82a4ee232f7a85d7311bcfe54cfa3ccdd500c     # slsa-framework/slsa main, fetched 2026-11-30
 
-get() { mkdir -p "$(dirname "$2")"; curl -fsSL "$1" -o "$2"; }
+get() {
+  mkdir -p "$(dirname "$2")"
+  curl -fsSL "$1" -o "$2" || { echo "error: could not download $1" >&2
+    echo "       If your network blocks it, run fetch.sh on another machine and pass that folder to run.sh." >&2; exit 1; }
+}
 
 for p in v1/statement.proto v1/resource_descriptor.proto \
          predicates/provenance/v1/provenance.proto predicates/vsa/v1/vsa.proto \
@@ -32,5 +36,6 @@ get https://www.ietf.org/archive/id/draft-ietf-rats-ar4si-10.txt ar4si-10.txt
 get https://www.rfc-editor.org/rfc/rfc9943.txt rfc9943.txt
 
 shasum -a 256 -c "$here/SOURCES.sha256"
-(cd protos && protoc --include_imports --descriptor_set_out="$dest/intoto.desc" -I. $(find in_toto_attestation -name '*.proto' | sort))
+(cd protos && find in_toto_attestation -name '*.proto' -print0 | sort -z |
+  xargs -0 protoc --include_imports --descriptor_set_out="$dest/intoto.desc" -I.)
 echo "fetched and verified into $dest"
