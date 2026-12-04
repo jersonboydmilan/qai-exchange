@@ -1,0 +1,122 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      vcx:
+        description: "Also run the vcx.tla checks (main configuration takes about an hour)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # TLC 2.19 (tlaplus v1.7.4), the version every recorded result was produced with.
+  TLA2TOOLS_URL: https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+  TLA2TOOLS_SHA256: 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+
+jobs:
+  lint:
+    name: Shell scripts and links
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck -x
+      - name: Internal links in Markdown
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --offline --no-progress './**/*.md'
+          fail: true
+
+  schemas:
+    name: CDDL schemas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - name: Install cbor-diag and cddl
+        run: |
+          gem install --no-document cbor-diag -v 0.11.8
+          gem install --no-document cddl -v 0.12.14
+      - run: spec/tools/validate.sh
+
+  lifecycle:
+    name: TLA+ lifecycle model
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Fetch TLC (pinned, hash-checked)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/tla2tools.jar" "$TLA2TOOLS_URL"
+          echo "$TLA2TOOLS_SHA256  $RUNNER_TEMP/tla2tools.jar" | sha256sum -c -
+      - run: research/formal-models/check.sh
+        env:
+          TLA2TOOLS: ${{ runner.temp }}/tla2tools.jar
+
+  x8:
+    name: Experiment X8
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - name: Install protoc, Python packages and cddl
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q protobuf-compiler
+          python -m pip install --quiet cryptography==50.0.0 protobuf==7.35.1
+          gem install --no-document cbor-diag -v 0.11.8
+          gem install --no-document cddl -v 0.12.14
+      - name: Fetch the pinned sources
+        run: research/experiments/0002-x8-composition/fetch.sh "$RUNNER_TEMP/x8-vendor"
+      - run: research/experiments/0002-x8-composition/run.sh "$RUNNER_TEMP/x8-vendor"
+      - name: Output matches the committed copy
+        run: |
+          out=research/experiments/0002-x8-composition/out
+          if [[ -n "$(git status --porcelain -- "$out")" ]]; then
+            git status --short -- "$out"; git diff --stat -- "$out"; exit 1
+          fi
+
+  vcx:
+    name: TLA+ system model (manual run)
+    if: github.event_name == 'workflow_dispatch' && inputs.vcx
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Fetch TLC (pinned, hash-checked)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/tla2tools.jar" "$TLA2TOOLS_URL"
+          echo "$TLA2TOOLS_SHA256  $RUNNER_TEMP/tla2tools.jar" | sha256sum -c -
+      - name: Expected violations, mutants, main configuration
+        run: |
+          for what in expected mutants main; do research/formal-models/check_vcx.sh "$what"; done
+        env:
+          TLA2TOOLS: ${{ runner.temp }}/tla2tools.jar
+          TLC_HEAP: 10g

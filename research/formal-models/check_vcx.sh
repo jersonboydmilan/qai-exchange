@@ -5,6 +5,7 @@
 #   honest-safety            safety invariants only, all executors honest
 #   expected  ClaimIsProof and nine reachability properties: each MUST be violated
 #   mutants   V1-V7: each removes one guard; each MUST be caught
+# Exits 1 if any result is not the expected one.
 # Usage: research/formal-models/check_vcx.sh [main|honest|honest-safety|expected|mutants|all]
 # Finds tla2tools.jar (TLA2TOOLS, else ~/.local/lib/tlaplus/tla2tools.jar) and a working Java
 # (JAVA, else java on PATH, else Homebrew OpenJDK): see tlc-env.sh.
@@ -18,6 +19,7 @@
 #   can be resumed with: java -Xmx10g -cp tla2tools.jar tlc2.TLC -recover <meta-dir>/<run-id> -config <cfg> vcx.tla
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=tlc-env.sh
 source "$here/tlc-env.sh"
 what="${1:-all}"
 work="$(mktemp -d)"
@@ -29,32 +31,42 @@ verdict() {  # the TLC verdict, or the first error line when TLC gave none
   local v; v="$(grep -oE "Invariant [A-Za-z0-9]+ is violated|Temporal properties were violated|No error has been found|Error: .*" "$1" | head -1 || true)"
   if [[ -n "$v" ]]; then echo "$v"; else echo "NO VERDICT: $(grep -m1 -iE "error|exception" "$1" || tail -1 "$1")"; fi
 }
+unexpected=0
+report() {  # report <label> <log> <none|violated>: print the verdict, and count it if it is not the expected one
+  local v want mark=""
+  v="$(verdict "$2")"
+  if [[ "$3" == none ]]; then want="No error has been found"; else want="violated"; fi
+  if [[ "$3" == none && "$v" != "$want" ]] || [[ "$3" == violated && "$v" != *" violated"* ]]; then
+    mark="   <-- UNEXPECTED"; unexpected=$((unexpected + 1))
+  fi
+  printf "%-30s %s   expect: %s%s\n" "$1" "$v" "$want" "$mark"
+}
 stats() { grep -E "distinct states found, 0 states left|depth of the complete|^Finished in" "$1" | sed 's/^/      /' || true; }
 cd "$here"
 
 if [[ "$what" == main || "$what" == all ]]; then
   tlc -config vcx.cfg vcx.tla > "$work/main.log" 2>&1 || true
-  echo "main (Malicious={e2}):  $(verdict "$work/main.log")   expect: No error has been found"; stats "$work/main.log"
+  report "main (Malicious={e2}):" "$work/main.log" none; stats "$work/main.log"
 fi
 if [[ "$what" == honest || "$what" == all ]]; then
   tlc -config vcx_honest.cfg vcx.tla > "$work/honest.log" 2>&1 || true
-  echo "honest (Malicious={}): $(verdict "$work/honest.log")   expect: No error has been found"; stats "$work/honest.log"
+  report "honest (Malicious={}):" "$work/honest.log" none; stats "$work/honest.log"
 fi
 if [[ "$what" == honest-safety || "$what" == all ]]; then
   sed 's/Malicious = {"e2"}/Malicious = {}/' vcx_safety.cfg > "$work/hs.cfg"
   tlc -config "$work/hs.cfg" vcx.tla > "$work/hs.log" 2>&1 || true
-  echo "honest safety only:    $(verdict "$work/hs.log")   expect: No error has been found"; stats "$work/hs.log"
+  report "honest safety only:" "$work/hs.log" none; stats "$work/hs.log"
 fi
 if [[ "$what" == expected || "$what" == all ]]; then
   for inv in ClaimIsProof NeverReplayRejected NeverSubstitutionSeen NeverRevokedRefused NeverExpiredOffer \
              NeverForgedRejected NeverLateEvidence NeverCoordDownRunning NeverAbandoned NeverSuccessorChosen; do
     sed "s/^INVARIANT .*/INVARIANT $inv/" vcx_expect_fail.cfg > "$work/x.cfg"
     tlc -config "$work/x.cfg" vcx.tla > "$work/x.log" 2>&1 || true
-    printf "  %-24s %s   expect: violated\n" "$inv" "$(verdict "$work/x.log")"
+    report "  $inv" "$work/x.log" violated
   done
   sed 's/Malicious = {"e2"}/Malicious = {}/; s/^INVARIANT .*/INVARIANT ClaimIsProof/' vcx_expect_fail.cfg > "$work/h.cfg"
   tlc -config "$work/h.cfg" vcx.tla > "$work/h.log" 2>&1 || true
-  printf "  %-24s %s   expect: No error (all honest)\n" "ClaimIsProof/honest" "$(verdict "$work/h.log")"
+  report "  ClaimIsProof/honest" "$work/h.log" none
 fi
 if [[ "$what" == mutants || "$what" == all ]]; then
   python3 -I - "$work" <<'PY'
@@ -82,6 +94,8 @@ print("\n".join(M))
 PY
   for d in "$work"/V*; do
     ( cd "$d" && tlc -config vcx.cfg vcx.tla > run.log 2>&1 || true )
-    printf "  %-28s %s   expect: violated\n" "$(basename "$d")" "$(verdict "$d/run.log")"
+    report "  $(basename "$d")" "$d/run.log" violated
   done
 fi
+echo "unexpected results: $unexpected"
+[[ "$unexpected" -eq 0 ]]

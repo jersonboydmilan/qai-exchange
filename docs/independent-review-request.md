@@ -127,7 +127,7 @@ Long runs:
 3. **ADR recommendations** (question 17).
 4. **A clear overall recommendation:** approve Phase 1, approve with conditions, or do not approve.
 
-Non-sensitive findings may also be filed as GitHub issues on the repository. **Report anything that would be a vulnerability in a future implementation privately** to the maintainers, through the contact in your invitation. The repository has no security policy or private reporting channel yet.
+Non-sensitive findings may also be filed as GitHub issues on the repository. **Report anything that would be a vulnerability in a future implementation privately** to the maintainers, through the contact in your invitation. You can also use GitHub's [private vulnerability reporting](../SECURITY.md).
 
 ## 7. What happens with your review
 

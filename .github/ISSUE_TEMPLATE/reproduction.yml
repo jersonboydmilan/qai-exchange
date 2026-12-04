@@ -1,0 +1,38 @@
+name: Check does not reproduce
+description: A command from the README, the acceptance report or an experiment gives a different result, or does not run.
+title: "[reproduction] "
+labels: ["reproduction"]
+body:
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      placeholder: research/formal-models/check.sh
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What the documentation says, with a link to where it says it.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual output
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS and CPU, and the versions of Java, TLC, Ruby, the cddl and cbor-diag gems, Python, protobuf and protoc, as relevant.
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: Output of `git rev-parse --short HEAD`.

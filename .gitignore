@@ -1,0 +1,6 @@
+.DS_Store
+__pycache__/
+*.pyc
+# TLC metadata, if TLC is run by hand without -metadir
+states/
+*.st

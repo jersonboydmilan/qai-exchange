@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by check.sh and check_vcx.sh. Finds tla2tools.jar and a working Java,
 # or stops with a message that says what is missing. Sets: jar, java.
 default_jar="$HOME/.local/lib/tlaplus/tla2tools.jar"

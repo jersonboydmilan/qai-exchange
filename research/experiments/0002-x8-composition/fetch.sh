@@ -36,5 +36,6 @@ get https://www.ietf.org/archive/id/draft-ietf-rats-ar4si-10.txt ar4si-10.txt
 get https://www.rfc-editor.org/rfc/rfc9943.txt rfc9943.txt
 
 shasum -a 256 -c "$here/SOURCES.sha256"
-(cd protos && protoc --include_imports --descriptor_set_out="$dest/intoto.desc" -I. $(find in_toto_attestation -name '*.proto' | sort))
+(cd protos && find in_toto_attestation -name '*.proto' -print0 | sort -z |
+  xargs -0 protoc --include_imports --descriptor_set_out="$dest/intoto.desc" -I.)
 echo "fetched and verified into $dest"
