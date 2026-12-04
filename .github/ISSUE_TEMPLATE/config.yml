@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security concern privately
+    url: https://github.com/jersonboydmilan/qai-exchange/security/advisories/new
+    about: Anything that would be a vulnerability in a future implementation. Do not open a public issue for it.
+  - name: Independent review request
+    url: https://github.com/jersonboydmilan/qai-exchange/blob/main/docs/independent-review-request.md
+    about: Scope, questions and deliverables for reviewers.
