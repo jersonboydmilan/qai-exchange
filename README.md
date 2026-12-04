@@ -75,18 +75,18 @@ spec/tools/validate.sh
 ```
 
 ```bash
-TLA2TOOLS=/path/to/tla2tools.jar research/formal-models/check.sh
+research/formal-models/check.sh
 ```
 
 ```bash
-TLA2TOOLS=/path/to/tla2tools.jar TLC_HEAP=10g research/formal-models/check_vcx.sh all
+TLC_HEAP=10g research/formal-models/check_vcx.sh all
 ```
 
 ```bash
 research/experiments/0002-x8-composition/run.sh
 ```
 
-You need TLC (`tla2tools.jar`) and Java for the models. X8 also needs python3 with `cryptography` and `protobuf`, plus `protoc`. Tool versions and run times are in the [acceptance report](docs/phase-0-acceptance-report.md).
+You need TLC (`tla2tools.jar`) and Java for the models. The scripts look for the jar at `~/.local/lib/tlaplus/tla2tools.jar` (set `TLA2TOOLS` if yours is elsewhere) and fall back to Homebrew's OpenJDK if `java` cannot run. `validate.sh` finds `cddl` and `diag2cbor.rb` in Ruby's gem directory even when it is not on `PATH`. X8 also needs a python3 with `cryptography` and `protobuf`; `run.sh` picks the first one it finds, or set `PYTHON`. It keeps the pinned, hash-checked sources in `~/.cache/qai-x8-vendor` and downloads (with `protoc`) only when they are missing. If your network blocks the downloads, run `fetch.sh <folder>` on another machine and pass that folder to `run.sh`. Tool versions and run times are in the [acceptance report](docs/phase-0-acceptance-report.md).
 
 ## Licence
 

@@ -49,7 +49,7 @@ The second command is expected to report a violation of `NeverStarted`. Edit the
 `check.sh` runs everything below in one go:
 
 ```bash
-TLA2TOOLS=/path/to/tla2tools.jar research/formal-models/check.sh
+research/formal-models/check.sh
 ```
 
 ### Results (2026-11-29, TLC 2.19 rev 5a47802, OpenJDK 27.0.1.1, Apple Silicon)

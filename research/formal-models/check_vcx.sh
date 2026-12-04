@@ -5,7 +5,9 @@
 #   honest-safety            safety invariants only, all executors honest
 #   expected  ClaimIsProof and nine reachability properties: each MUST be violated
 #   mutants   V1-V7: each removes one guard; each MUST be caught
-# Usage: TLA2TOOLS=/path/to/tla2tools.jar research/formal-models/check_vcx.sh [main|honest|honest-safety|expected|mutants|all]
+# Usage: research/formal-models/check_vcx.sh [main|honest|honest-safety|expected|mutants|all]
+# Finds tla2tools.jar (TLA2TOOLS, else ~/.local/lib/tlaplus/tla2tools.jar) and a working Java
+# (JAVA, else java on PATH, else Homebrew OpenJDK): see tlc-env.sh.
 # Optional: TLC_HEAP=10g sets the Java heap (-Xmx). The honest liveness run needs it:
 #   with the default heap (1/4 of RAM; 3.6 GB on a 16 GB machine) it spends most of its time in GC.
 # Optional: TLC_OPTS="-lncheck final" passes extra TLC options; "-lncheck final" checks liveness
@@ -16,16 +18,18 @@
 #   can be resumed with: java -Xmx10g -cp tla2tools.jar tlc2.TLC -recover <meta-dir>/<run-id> -config <cfg> vcx.tla
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-jar="${TLA2TOOLS:?set TLA2TOOLS to the path of tla2tools.jar}"
-java="${JAVA:-java}"
+source "$here/tlc-env.sh"
 what="${1:-all}"
 work="$(mktemp -d)"
 heap=(); [[ -n "${TLC_HEAP:-}" ]] && heap=("-Xmx$TLC_HEAP")
 read -r -a opts <<< "${TLC_OPTS:-}"
 if [[ -n "${KEEP_WORK:-}" ]]; then echo "work dir (kept): $work" >&2; else trap 'rm -rf "$work"' EXIT; fi
 tlc() { "$java" ${heap[@]+"${heap[@]}"} -XX:+UseParallelGC -cp "$jar" tlc2.TLC ${opts[@]+"${opts[@]}"} -workers auto -metadir "$work/meta-$RANDOM$RANDOM" "$@"; }
-verdict() { grep -oE "Invariant [A-Za-z0-9]+ is violated|Temporal properties were violated|No error has been found|Error: .*" "$1" | head -1; }
-stats() { grep -E "distinct states found, 0 states left|depth of the complete|^Finished in" "$1" | sed 's/^/      /'; }
+verdict() {  # the TLC verdict, or the first error line when TLC gave none
+  local v; v="$(grep -oE "Invariant [A-Za-z0-9]+ is violated|Temporal properties were violated|No error has been found|Error: .*" "$1" | head -1 || true)"
+  if [[ -n "$v" ]]; then echo "$v"; else echo "NO VERDICT: $(grep -m1 -iE "error|exception" "$1" || tail -1 "$1")"; fi
+}
+stats() { grep -E "distinct states found, 0 states left|depth of the complete|^Finished in" "$1" | sed 's/^/      /' || true; }
 cd "$here"
 
 if [[ "$what" == main || "$what" == all ]]; then

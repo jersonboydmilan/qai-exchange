@@ -95,11 +95,11 @@ spec/tools/validate.sh
 ```
 
 ```bash
-TLA2TOOLS=/path/to/tla2tools.jar research/formal-models/check.sh
+research/formal-models/check.sh
 ```
 
 ```bash
-TLA2TOOLS=/path/to/tla2tools.jar TLC_HEAP=10g research/formal-models/check_vcx.sh all
+TLC_HEAP=10g research/formal-models/check_vcx.sh all
 ```
 
 ```bash
