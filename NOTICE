@@ -1,0 +1,36 @@
+QAI
+Copyright 2026 The QAI Authors
+
+This repository is licensed under two licences, by kind of material.
+
+1. Code and machine-readable artifacts: Apache License 2.0 (see LICENSE)
+   - spec/cddl/, spec/examples/, spec/test-vectors/, spec/tools/
+   - research/formal-models/ (models, configurations, scripts), except README.md
+   - research/experiments/0002-x8-composition/ (code, CDDL, SOURCES.sha256, out/), except README.md
+   - any other script or source file added later, unless it says otherwise
+
+2. Specifications and documentation: Creative Commons Attribution 4.0
+   International (CC BY 4.0) (see LICENSE-CC-BY-4.0)
+   - every other file, including README.md, ROADMAP.md, docs/, rfcs/,
+     research/**/*.md, spec/README.md and research/literature-review/references.bib
+   - code snippets inside these documents (for example CDDL or TLA+ excerpts)
+     are additionally available under the Apache License 2.0
+
+Attribution for CC BY 4.0 material: "QAI, https://github.com/jersonboydmilan/qai-exchange,
+licensed under CC BY 4.0", with an indication of any changes.
+
+Third-party material
+- research/experiments/0002-x8-composition/cddl/ear-json.cddl is transcribed from
+  draft-ietf-rats-ear-04, Appendix A.
+- research/experiments/0002-x8-composition/cddl/scitt-signed-statement.cddl is
+  transcribed from RFC 9943, Section 6.1, Figure 3.
+  The original text is subject to the IETF Trust Legal Provisions. The licences
+  above cover only the QAI Authors' contributions to these files.
+- fetch.sh downloads further third-party specifications at run time. They are not
+  redistributed in this repository and keep their own licences.
+
+Status
+These licences follow founder decision D3 (ROADMAP.md). They were added on
+2026-11-30 at the founder's instruction, before the legal review that D3 calls
+for. The review may still change: the dual licensing of code snippets in
+documents, the licence of transcribed IETF material, and DCO versus CLA.

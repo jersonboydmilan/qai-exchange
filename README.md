@@ -98,7 +98,12 @@ You need TLC (`tla2tools.jar`) and Java for the models. The scripts look for the
 
 ## Licence
 
-**No licence has been granted yet.** The intended licences are Apache-2.0 for code and CC BY 4.0 for specifications (founder decision D3), subject to a legal review that has not happened. Until a `LICENSE` file is added, default copyright applies. GitHub's terms of service let others view and fork this public repository on GitHub, but grant no further rights.
+Licensing follows founder decision D3:
+
+- **Code and machine-readable artifacts** are licensed under the [Apache License 2.0](LICENSE): schemas, examples, test vectors, formal models, scripts and experiment harnesses.
+- **Specifications and documentation** are licensed under [CC BY 4.0](LICENSE-CC-BY-4.0). Code snippets inside them are also available under Apache-2.0.
+
+[`NOTICE`](NOTICE) maps each path to its licence and lists two CDDL files transcribed from IETF documents. The licences were added on 2026-11-30, **before the legal review D3 calls for**. That review may still change the snippet dual-licensing, the handling of transcribed IETF material, and DCO versus CLA.
 
 ## Name
 
