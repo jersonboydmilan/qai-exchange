@@ -39,6 +39,12 @@ These ADRs were split out of [architecture §15](../architecture.md#15-initial-a
 | [0024](0024-consumed-id-retention.md) | Consumed agreement-ids are retained until validity end plus skew; records may be garbage-collected | Proposed |
 | [0025](0025-artifact-mismatch-handling.md) | On workload-digest mismatch, consume the agreement and emit a Failed statement | Proposed |
 | [0026](0026-vcx-as-profile.md) | Represent VCX objects natively, or as a profile of in-toto/SLSA, EAR and SCITT (open; found by experiment X8) | Proposed |
+| [0027](0027-offline-capable-overlay.md) | Build QXP as an offline-capable overlay network, and start implementing it (founder decision D7) | Accepted |
+| [0028](0028-overlay-link-security-and-abuse-limits.md) | Encrypt overlay links (Noise NN + Ed25519 binding) and bound what a peer can make a node do | Accepted |
+| [0029](0029-blackhole-resistant-routing.md) | Hop-count hash chains and receipt-driven multipath to resist blackhole relays | Accepted |
+| [0030](0030-serial-and-radio-links.md) | Links over serial ports and radio modems, for machines with no IP network | Accepted |
+| [0031](0031-large-files-mirrors-and-signed-names.md) | Large files in a hash tree, content-addressed mirrors, and names signed under the owner's key | Accepted |
+| [0032](0032-remote-jobs-with-signed-receipts.md) | Remote jobs over the overlay with signed requests and receipts (overlay side of O13; not VCX) | Accepted |
 
 ## Template
 

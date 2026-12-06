@@ -42,7 +42,7 @@ Long-term ambition **[P]**: an open computational Internet architecture where in
 ## 4. What QAI is *not*
 
 - **Not a quantum network.** **[S]** In the literature (RFC 9340; Wehner et al., Science 2018), a quantum internet distributes entanglement and quantum states. QAI Alpha uses classical networking only and a **simulated** quantum computer. QAI provides an *interface boundary* where future quantum communication services could plug in. It does not provide quantum networking.
-- **Not a new transport.** **[P]** QAI runs over QUIC/TLS 1.3. Its contribution, if any, sits in the coordination and evidence layer.
+- **Not a replacement for physical infrastructure.** Software cannot replace fibre, radio or routers. *Amended 2026-12-03 (founder decision D7, [ADR-0027](adr/0027-offline-capable-overlay.md)):* QAI now does build a network layer, the **QXP overlay**. It is a self-addressed, end-to-end encrypted overlay that runs over the internet or without it: on a LAN with no upstream, or over a direct link. It removes the dependence on ISPs, DNS, certificate authorities and central servers, not on physical links. The earlier statement "not a new transport" is withdrawn.
 - **Not new cryptography.** QAI uses standardized, maintained algorithms and libraries only.
 - **Not a blockchain, token or marketplace.** None is needed for the core thesis. One would be considered only if a demonstrated requirement appeared, such as an open-membership incentive problem that cannot be solved otherwise.
 - **Not an AI wrapper.** AI orchestration is optional and advisory. The network must work with it switched off.
