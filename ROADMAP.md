@@ -5,7 +5,7 @@
 | Status | Draft v0.1 |
 | Date | 2026-11-29 |
 | Current phase | **Phase 0 (Research and Validation), extended with a formal and architectural review.** Phase 1 is **not approved**. Formal artifacts drafted early are used as Phase 0 review inputs. See the [Phase 0 acceptance report](docs/phase-0-acceptance-report.md) |
-| Implemented capabilities | **None** |
+| Implemented capabilities | **QXP overlay prototype 0.1.0** ([ADR-0027](docs/adr/0027-offline-capable-overlay.md)): self-addressed, end-to-end encrypted overlay network with messaging, static sites, a browser gateway, serial and radio links, large files and signed names, and remote jobs with signed receipts (not VCX). VCX: none |
 
 No calendar dates are given. Phases are gated by **acceptance criteria**, not time. A phase is complete only when every criterion is met and checked by someone other than its author. Phases are not skipped to produce code sooner.
 
@@ -41,6 +41,31 @@ From Phase 3 on, CI MUST run:
 - a reproducible-build check (two builds, identical hashes, for release artifacts).
 
 **Reporting rules:** a test is "passing" only if CI executed it. No performance figure is published without harness and raw data.
+
+---
+
+## Track O: QXP overlay network 🟨 (prototype running)
+
+**Objective:** a network people can use with or without the internet. Addresses come from keys, all content is end-to-end encrypted, routing is learned rather than assigned, and the network works on a LAN with no upstream. Decided by D7 ([ADR-0027](docs/adr/0027-offline-capable-overlay.md)). This track is **not** gated on Phase 0. The VCX phases below keep their gates.
+
+| Milestone | Status |
+|---|---|
+| O1. Identity, key-derived addresses, encrypted links with identity bound to the handshake ([ADR-0028](docs/adr/0028-overlay-link-security-and-abuse-limits.md)) | ✅ implemented, unit and adversarial tests |
+| O2. Signed flooded announces, distance-vector routing, route repair on link loss | ✅ implemented, integration-tested (multi-hop, ring dedup, failover) |
+| O3. End-to-end encryption (X25519, HKDF-SHA256, ChaCha20-Poly1305) with sender signatures | ✅ implemented, tamper and spoofing tests |
+| O4. Store-and-forward queue | ✅ in memory; tested with recipient offline and back |
+| O5. Messaging with delivery receipts; static sites; local browser gateway and CLI | ✅ implemented, tested, smoke-run with 3 processes |
+| O6. LAN discovery (UDP broadcast and multicast) | 🟨 per-interface beacons work with no default route; verified between Linux hosts on isolated virtual LANs ([O7 report](research/experiments/0003-o7-lan-field-test/README.md)). Not yet seen on real Wi-Fi, macOS-to-macOS or Windows |
+| O7. Two-machine test on a LAN with no upstream, recorded | 🟨 `qxp fieldtest` built. Virtual runs recorded ([report](research/experiments/0003-o7-lan-field-test/README.md)): 2 hosts on one LAN and 3 hosts on two segments, no internet, discovery only, all checks pass after one fix. **Physical two-machine run still to do** |
+| O8. CI (fmt, clippy, tests, `cargo audit`) and reproducible release binaries | 🟨 CI on Linux, macOS, Windows. Release workflow for 5 targets: each binary is built twice at different paths and must be byte-identical; `SHA256SUMS` and a signed build-provenance attestation go with each release. On CI, all 5 targets came out identical when built twice at different paths. Draft release `qxp-v0.1.0` created with signed provenance. A rebuild of the macOS binaries on another Mac with a newer Xcode did **not** match, so each release now lists its tools (`buildinfo-*.txt`). Still to do: publish a release (a maintainer's decision), and rebuild one on another machine with matching tools |
+| O9. Persistent queue; delivery retry and expiry on the sender side | ✅ relay queue (`queue.bin`) and outbox (`outbox.json`) survive restarts; undelivered messages retried in rounds (backoff to 30 min, immediately when a route appears) until delivered or expired (7 days); `qxp outbox` shows the state. Tested on loopback (`tests/persistence.rs`) |
+| O10. Link encryption, abuse limits, contacts-only; authenticated route metrics (blackhole resistance) | ✅ implemented and tested on loopback ([ADR-0028](docs/adr/0028-overlay-link-security-and-abuse-limits.md), [ADR-0029](docs/adr/0029-blackhole-resistant-routing.md), [threat model](docs/overlay-threat-model.md)); not measured on a real network |
+| O11. Non-IP links: serial, LoRa, Bluetooth (for robots, drones and sensors without IP) | 🟨 `--serial` links over UART, USB serial, telemetry radios, LoRa transparent-mode modems and Bluetooth SPP; lossy-link handshake, replay window, anti-hijack, priorities and pacing ([ADR-0030](docs/adr/0030-serial-and-radio-links.md)). Tested with simulated lossy radios (`tests/radio.rs`, incl. robot–radio–base–TCP–operator) and pseudo-terminals. Still to do: runs on real radio hardware; shared channels with 3+ stations; Reticulum interoperability |
+| O12. Large files (chunking), content-addressed mirroring, names (petnames or signed name records) | 🟨 `qxp blob`: files up to 64 GiB in a hash tree of 2 KiB blocks, verified piece by piece, resumable, fetched from the publisher or any mirror, paced for radio links. `qxp name`: records signed under the owner's key, relative to local petnames, cached by resolvers, no rollback ([ADR-0031](docs/adr/0031-large-files-mirrors-and-signed-names.md)). Tested over relays, lying mirrors, restarts and a simulated lossy radio (`tests/blobs.rs`, `tests/radio.rs`). Still to do: runs on real radios and with many robots at once; storage quota and eviction; encrypted blobs; mirror discovery beyond the name record |
+| O13. VCX jobs over the overlay (connects Track O to Phases 3–4) | 🟨 **Overlay side only**, by founder decision 2026-12-04 ([ADR-0032](docs/adr/0032-remote-jobs-with-signed-receipts.md)): `qxp job` runs operator-installed services on another node for contacts, with inputs and outputs as blobs, a request signed by the requester and a receipt signed by the executor, checked offline by `qxp job verify`; survives outages and restarts. Tested on loopback and a simulated lossy radio (`tests/jobs.rs`, `tests/radio.rs`). **Not VCX**: VEAs, evidence bundles and the verifier remain VCX Phases 3–4 under their gates. Still to do: carry VCX objects once those phases pass; sandboxed services; runs with real robot software and radios |
+| O14. Independent security review | ⬜ |
+
+**Acceptance for "usable" (O-alpha):** O7, O8 and O9 done; a person with no prior contact installs it on two machines from [getting started](docs/getting-started.md) alone, exchanges messages and opens a site, and their report is recorded.
 
 ---
 
@@ -194,6 +219,7 @@ From Phase 3 on, CI MUST run:
 | D4 | Policy engine | Cedar / native | Spike both in Phase 1. Decide by ADR-0008 |
 | D5 | Simulator | In-tree / existing crate | Decide by correctness evidence (ADR-0007) |
 | D6 | A2A mapping timing | Alpha / Beta | Beta (focus) |
+| **D7** | Goal: usable alternative to the internet | Offline-capable overlay / alternative to cloud compute only / stay in Phase 0 | ✅ **Decided 2026-12-03: offline-capable overlay.** Build the QXP overlay now; the gate is lifted for the overlay only. Recorded as [ADR-0027](docs/adr/0027-offline-capable-overlay.md). Amends D2 and vision §4 |
 
 ## Contribution tracks
 
