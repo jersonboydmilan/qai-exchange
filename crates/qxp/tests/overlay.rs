@@ -264,7 +264,10 @@ async fn fieldtest_passes_between_two_nodes() {
         discovery: None,
         expect: 1,
         timeout: Duration::from_secs(20),
-        linger: Duration::from_secs(3),
+        // Each node stays up as long as the other may still be waiting on it:
+        // a lost request or answer is re-sent only after `ack_timeout` (15 s),
+        // so a short linger let the faster node leave before that retry.
+        linger: Duration::from_secs(20),
         announce_interval: Duration::from_secs(1),
         probe_upstream: false,
         ..Options::new(dir.path().join(name), name)
